@@ -16,6 +16,7 @@ enum class AiProvider { OPENAI_COMPATIBLE, ANTHROPIC, GEMINI }
 
 object AiApiClient {
     private const val MAX_REQUEST_CHARS = 80_000
+    private const val MAX_RESPONSE_BYTES = 8 * 1024 * 1024
 
     fun isLocalEndpoint(endpoint: String): Boolean = runCatching {
         URL(endpoint).let { parsed ->
@@ -26,6 +27,20 @@ object AiApiClient {
     }.getOrDefault(false)
 
     fun requiresApiKey(endpoint: String): Boolean = !isLocalEndpoint(endpoint)
+
+    private fun readBounded(input: java.io.InputStream): String {
+        val output = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        var total = 0
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            total += count
+            require(total <= MAX_RESPONSE_BYTES) { "AI provider response exceeds the 8 MB safety limit." }
+            output.write(buffer, 0, count)
+        }
+        return output.toString(Charsets.UTF_8.name())
+    }
 
     suspend fun send(
         endpoint: String,
@@ -134,7 +149,7 @@ object AiApiClient {
             connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-            val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val response = stream?.use { readBounded(it) }.orEmpty()
             if (status !in 200..299) {
                 val detail = runCatching {
                     val json = JSONObject(response)
@@ -150,12 +165,15 @@ object AiApiClient {
                 AiProvider.OPENAI_COMPATIBLE -> JSONObject(response)
                     .getJSONArray("choices").getJSONObject(0)
                     .getJSONObject("message").optString("content")
-                AiProvider.ANTHROPIC -> JSONObject(response)
-                    .getJSONArray("content").getJSONObject(0).optString("text")
-                AiProvider.GEMINI -> JSONObject(response)
-                    .getJSONArray("candidates").getJSONObject(0)
-                    .getJSONObject("content").getJSONArray("parts")
-                    .getJSONObject(0).optString("text")
+                AiProvider.ANTHROPIC -> JSONObject(response).getJSONArray("content").let { blocks ->
+                    (0 until blocks.length()).mapNotNull { blocks.optJSONObject(it)?.optString("text")?.takeIf(String::isNotBlank) }
+                        .joinToString("\\n")
+                }
+                AiProvider.GEMINI -> JSONObject(response).getJSONArray("candidates").getJSONObject(0)
+                    .getJSONObject("content").getJSONArray("parts").let { parts ->
+                        (0 until parts.length()).mapNotNull { parts.optJSONObject(it)?.optString("text")?.takeIf(String::isNotBlank) }
+                            .joinToString("\\n")
+                    }
             }
             if (answer.isBlank()) throw IllegalStateException("The model returned an empty response.")
             answer
