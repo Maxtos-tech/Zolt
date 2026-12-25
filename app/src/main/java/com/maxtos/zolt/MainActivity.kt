@@ -226,8 +226,8 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing = 1.1.sp)
                     HorizontalDivider(Modifier.padding(vertical = 8.dp))
                     @Composable fun drawerItem(label: String, enabled: Boolean = !sending, action: () -> Unit) {
-                        NavigationDrawerItem(label = { Text(label) }, selected = false, enabled = enabled,
-                            onClick = { scope.launch { drawerState.close(); action() } })
+                        NavigationDrawerItem(label = { Text(label) }, selected = false,
+                            onClick = { if (enabled) scope.launch { drawerState.close(); action() } })
                     }
                     drawerItem("Chat") { teamMode = false; softwareBuilderMode = false }
                     drawerItem("Agent Teams", enabled = !sending || teamMode) {
@@ -340,8 +340,7 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
                             teamMode = false
                             scope.launch { localAiEngine.resetConversation(messages.toList()) }
                         }
-                    },
-                        enabled = localAiEngine.isLoaded())
+                    })
                     Column(Modifier.weight(1f)) {
                         Text(if (localMode) "Offline mode" else "Online AI mode",
                             style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
