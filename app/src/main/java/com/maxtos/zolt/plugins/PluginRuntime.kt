@@ -12,13 +12,14 @@ data class BuiltInPlugin(
     val name: String,
     val description: String,
     val actions: List<String>,
-    val offline: Boolean
+    val offline: Boolean,
+    val requestedCapabilities: Set<ZoltCapability> = emptySet()
 )
 
 data class PluginRunResult(val success: Boolean, val output: String)
 data class PluginAuditEvent(val timestamp: Long, val pluginId: String, val action: String, val outcome: String)
 
-class PluginRuntime(private val preferences: android.content.SharedPreferences) {
+class PluginRuntime(\n    private val preferences: android.content.SharedPreferences,\n    private val permissionStore: PluginPermissionStore? = null\n) {
     private val catalog = listOf(
         BuiltInPlugin("zolt.calculator", "Calculator", "Evaluate arithmetic expressions offline.", listOf("calculate"), true),
         BuiltInPlugin("zolt.text", "Text tools", "Count words, change case, and reverse text offline.", listOf("uppercase", "lowercase", "word_count", "reverse"), true)
@@ -62,6 +63,13 @@ class PluginRuntime(private val preferences: android.content.SharedPreferences) 
         if (action !in plugin.actions) {
             recordAudit(pluginId, action, "denied: action not allow-listed")
             return PluginRunResult(false, "Action is not declared by this plugin.")
+        }
+        val missingCapability = plugin.requestedCapabilities.firstOrNull {
+            permissionStore?.isGranted(pluginId, it) != true
+        }
+        if (missingCapability != null) {
+            recordAudit(pluginId, action, "denied: missing capability ${missingCapability.name}")
+            return PluginRunResult(false, "Permission required: ${missingCapability.label}. Grant it in Security & permissions.")
         }
         if (input.length > 10_000) {
             recordAudit(pluginId, action, "denied: input limit exceeded")
