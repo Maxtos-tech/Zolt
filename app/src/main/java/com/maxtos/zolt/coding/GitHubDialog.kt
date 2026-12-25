@@ -158,7 +158,7 @@ fun GitHubDialog(store: SecureStore, workspace: ProjectWorkspace, onDismiss: () 
                     selectedWorkflow?.let { workflow ->
                         Text("Selected workflow: ${workflow.name}", style = MaterialTheme.typography.bodyMedium)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(enabled = !busy, onClick = { confirmWorkflowRun = true }, modifier = Modifier.weight(1f)) {
+                            Button(enabled = !busy && workflow.state == "active" && branch.isNotBlank(), onClick = { confirmWorkflowRun = true }, modifier = Modifier.weight(1f)) {
                                 Text("Run workflow")
                             }
                             OutlinedButton(enabled = !busy, onClick = {
