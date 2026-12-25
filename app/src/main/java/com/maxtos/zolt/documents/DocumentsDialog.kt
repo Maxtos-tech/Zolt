@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
@@ -34,7 +36,7 @@ fun DocumentsDialog(repository: DocumentRepository, onImport: () -> Unit, onDism
         onDismissRequest = onDismiss,
         title = { Text("Document library") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Import PDF, DOCX, TXT, Markdown, CSV, JSON, XML, HTML or RTF. Extracted text is indexed locally and relevant passages are added to chat.")
                 Button(onClick = onImport, modifier = Modifier.fillMaxWidth()) { Text("Import files") }
                 if (status.isNotBlank()) Text(status)
