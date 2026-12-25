@@ -25,8 +25,11 @@ internal object WorkspacePathPolicy {
             val p = part.lowercase()
             p in blocked || (p.startsWith(".") && p != ".gitignore") ||
                 p.contains("secret") || p.contains("credential") || p.contains("password") ||
-                p.contains("token") || p in setOf("id_rsa", "id_ed25519", "known_hosts") ||
-                listOf(".jks", ".keystore", ".p12", ".pfx", ".pem", ".key", ".asc", ".gpg").any { p.endsWith(it) }
+                p.contains("token") || p.contains("service-account") || p.contains("service_account") ||
+                p.startsWith("firebase-adminsdk") || p == "google-services.json" ||
+                p == "google-service-info.plist" || p.endsWith(".mobileprovision") ||
+                p in setOf("id_rsa", "id_ed25519", "known_hosts") ||
+                listOf(".jks", ".keystore", ".p12", ".pfx", ".pem", ".key", ".asc", ".gpg", ".p8").any { p.endsWith(it) }
         }
     }
 }
