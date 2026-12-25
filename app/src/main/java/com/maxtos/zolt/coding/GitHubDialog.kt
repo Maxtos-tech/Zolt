@@ -49,7 +49,7 @@ fun GitHubDialog(store: SecureStore, workspace: ProjectWorkspace, onDismiss: () 
                     label = { Text("GitHub fine-grained token") },
                     visualTransformation = PasswordVisualTransformation(),
                     singleLine = true, modifier = Modifier.fillMaxWidth(),
-                    enabled = !busy
+                    enabled = !busy && login.isBlank()
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(enabled = token.isNotBlank() && !busy, onClick = {
@@ -85,7 +85,7 @@ fun GitHubDialog(store: SecureStore, workspace: ProjectWorkspace, onDismiss: () 
                             onClick = {
                                 selected = repo
                                 branch = repo.defaultBranch
-                                if (projectName.isBlank()) projectName = repo.name
+                                projectName = repo.name
                             },
                             shape = MaterialTheme.shapes.medium,
                             color = if (selected?.fullName == repo.fullName) MaterialTheme.colorScheme.primaryContainer
