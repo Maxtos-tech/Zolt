@@ -42,6 +42,34 @@ class SecureStore(context: Context) {
         }.getOrDefault("")
     }
 
+    /** Stores a user's own GitHub token encrypted with a separate Android Keystore key. */
+    fun saveGitHubToken(value: String) {
+        val ivKey = "github_iv"
+        val dataKey = "github_ciphertext"
+        if (value.isBlank()) {
+            preferences.edit().remove(ivKey).remove(dataKey).apply()
+            return
+        }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey("zolt_github_token_v1"))
+        val encrypted = cipher.doFinal(value.trim().toByteArray(Charsets.UTF_8))
+        preferences.edit()
+            .putString(ivKey, Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
+            .putString(dataKey, Base64.encodeToString(encrypted, Base64.NO_WRAP))
+            .apply()
+    }
+
+    fun readGitHubToken(): String {
+        val ivText = preferences.getString("github_iv", null) ?: return ""
+        val dataText = preferences.getString("github_ciphertext", null) ?: return ""
+        return runCatching {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey("zolt_github_token_v1"),
+                GCMParameterSpec(128, Base64.decode(ivText, Base64.NO_WRAP)))
+            String(cipher.doFinal(Base64.decode(dataText, Base64.NO_WRAP)), Charsets.UTF_8)
+        }.getOrDefault("")
+    }
+
     fun saveConfig(endpoint: String, model: String) {
         preferences.edit().putString("endpoint", endpoint).putString("model", model).apply()
     }
@@ -52,13 +80,13 @@ class SecureStore(context: Context) {
 
     fun model(): String = preferences.getString("model", "gpt-4o-mini") ?: "gpt-4o-mini"
 
-    private fun getOrCreateKey(): SecretKey {
+    private fun getOrCreateKey(keyAlias: String = alias): SecretKey {
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (keyStore.getKey(alias, null) as? SecretKey)?.let { return it }
+        (keyStore.getKey(keyAlias, null) as? SecretKey)?.let { return it }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
         generator.init(
             KeyGenParameterSpec.Builder(
-                alias,
+                keyAlias,
                 KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
             )
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)

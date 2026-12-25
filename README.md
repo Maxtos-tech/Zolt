@@ -89,3 +89,46 @@ Use **Documents** to import PDF, DOCX, TXT, Markdown, CSV, JSON, XML, HTML or RT
 Zolt does not execute downloaded plugin code. Its built-in Calculator and Text tools are fixed host implementations with an allow-list, explicit plugin enablement, action/input limits and a bounded on-device audit log. Agent Team tool requests require an additional one-time user approval. This is an application capability boundary, not an OS process sandbox; arbitrary third-party executable plugins are intentionally not supported.
 
 Dependabot checks Gradle and GitHub Actions dependencies weekly. Pull requests run dependency review, and CodeQL scans the Kotlin/Java application. Permission-gateway unit tests run in the security workflow. See [SECURITY.md](SECURITY.md).
+
+
+## Private local project workspace
+
+Open **Project Workspace • Local** to create projects and manage files inside Zolt's app-private storage. Workspace files are not sent to Maxtos-tech or uploaded to any GitHub repository. The first editor milestone supports project creation, file listing, UTF-8 text files up to 1 MB, reviewed saves, and per-file backup/undo. Sensitive paths such as environment files, local build configuration, and signing keys are blocked from the editor. No project code is executed by this workspace.
+
+**Current boundary:** this is the local workspace foundation. AI-generated structured file operations, repository-specific GitHub connection, and remote build/test of a user's own project are not yet wired into the app. GitHub remains optional and any future connection must target the user's own selected repository. The Zolt app's own APK workflow uses read-only permissions for build/test; only the separate release job receives release-write permission.
+
+
+## GitHub & project workspace integration
+
+Zolt can work entirely with local projects or connect to a user's own GitHub account.
+
+- Create and edit projects in Zolt's private app storage without connecting GitHub.
+- Connect GitHub with a **fine-grained personal access token** created by the user. Grant access only to the repositories Zolt should use and set **Contents: Read** for import or **Contents: Read and write** for import plus push. To dispatch workflows and inspect run/job status and logs, also grant **Actions: Read and write**.
+- The token is encrypted on-device with Android Keystore and is not added to AI prompts or project files.
+- Browse accessible repositories, choose a branch, and import up to 200 readable text files (up to 1 MB each) into a new local project.
+- Review a push confirmation before Zolt creates one Git commit on the selected branch. Protected credential files and hidden folders are excluded; remote-only files are not deleted.
+- GitHub is optional. Each user connects their own account; Zolt does not route user projects through the Maxtos-tech/Zolt repository.
+
+
+- Trigger an existing repository workflow that supports `workflow_dispatch`, refresh recent run status, inspect jobs, and view bounded job logs. This runs on GitHub-hosted runners; the workflow's own code, permissions, and configured secrets remain under the repository owner's control.
+
+The GitHub sync intentionally supports text/source projects. Binary assets, Git LFS, submodules, and automatic build-error repair are not supported yet. A selected workflow must include a `workflow_dispatch` trigger; Zolt never silently starts a remote workflow. Do not grant broad organization access or use a personal classic token when a fine-grained token is sufficient.
+
+
+## Agent Teams orchestration
+
+Agent Teams now uses a Room-backed task board. Runs, delegated tasks, dependencies, agent messages, approval decisions, and audit events are stored locally and remain available in the Agent Teams workspace after a run finishes or the app restarts.
+
+- Dependency-aware scheduling: Researcher → Planner → Builder and Security → Tester. Independent ready tasks can run concurrently (up to three); downstream tasks wait for their prerequisites.
+- Independent profiles: configure each agent's provider endpoint, model, permitted built-in tools, and automatic retry count.
+- Individual progress: inspect each agent's state, progress, attempts, output, and last error.
+- Controls: pause at task/retry checkpoints, resume, cancel the active coroutine, and reassign queued work to another configured agent.
+- Recovery: transient provider, empty-output, and malformed tool-response failures are retried according to each agent's retry setting. Invalid or incomplete manager delegation falls back to deterministic role assignments.
+- Communication: agent messages and prerequisite findings are persisted and supplied to downstream agents as untrusted reference context.
+- Approval queue and audit: every tool request is recorded; tools must be enabled for that agent, the plugin must be approved in Plugins, and the user must approve each invocation. Decisions and outcomes are audited.
+
+Safety and scope:
+- Agent tool access is restricted to the built-in calculator and text tools currently registered by Zolt. This is not arbitrary shell, file-system, browser, or unrestricted network access.
+- Pause takes effect at safe scheduling/retry checkpoints; an in-flight provider request is not forcibly paused. Cancel stops the active run.
+- Reassignments apply to queued tasks, not a task already executing.
+- Historical task state is persisted, but a process interrupted by Android force-stop does not resume an in-flight network request automatically. The saved run remains inspectable and can be retried as a new run.
