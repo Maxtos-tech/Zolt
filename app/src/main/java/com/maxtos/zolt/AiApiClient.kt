@@ -59,7 +59,7 @@ object AiApiClient {
                         put(JSONObject().put("role", it.role).put("content", it.content))
                     }
                 })
-                val systemText = recent.firstOrNull { it.role == "system" }?.content
+                val systemText = recent.filter { it.role == "system" }.joinToString("\n\n") { it.content }.takeIf { it.isNotBlank() }
                 if (!systemText.isNullOrBlank()) put("system", systemText)
             }
             AiProvider.GEMINI -> JSONObject().apply {
