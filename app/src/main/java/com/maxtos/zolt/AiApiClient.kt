@@ -1,6 +1,9 @@
 package com.maxtos.zolt
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -93,6 +96,10 @@ object AiApiClient {
             }
         }
 
+        val job = currentCoroutineContext()[Job]
+        val cancellationHandle = job?.invokeOnCompletion { cause ->
+            if (cause is CancellationException) connection.disconnect()
+        }
         try {
             connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             val status = connection.responseCode
@@ -123,6 +130,7 @@ object AiApiClient {
             if (answer.isBlank()) throw IllegalStateException("The model returned an empty response.")
             answer
         } finally {
+            cancellationHandle?.dispose()
             connection.disconnect()
         }
     }
