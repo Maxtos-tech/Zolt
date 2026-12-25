@@ -16,6 +16,8 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -77,6 +79,7 @@ object AgentTeamEngine {
         dao.saveTasks(rows)
         rows.forEach { audit(dao, runId, it.taskId, it.agentName, "task_created", "Dependencies=${it.dependenciesJson}") }
         dao.updateRunStatus(runId, "running")
+        val approvalMutex = Mutex()
         try {
             val pending = rows.map { it.taskId }.toMutableSet()
             while (pending.isNotEmpty()) {
@@ -106,7 +109,7 @@ object AgentTeamEngine {
                     break
                 }
                 ready.take(MAX_PARALLEL).map { row ->
-                    async { executeAgent(row, runId, task, apiKey, dao, control, pluginRuntime, onToolApproval, onProgress) }
+                    async { executeAgent(row, runId, task, apiKey, dao, control, pluginRuntime, approvalMutex, onToolApproval, onProgress) }
                 }.awaitAll().forEach { result ->
                     pending.remove(result.taskId)
                     if (result.status == "completed") {
@@ -148,7 +151,7 @@ object AgentTeamEngine {
 
     private suspend fun executeAgent(
         row: AgentTaskEntity, runId: String, task: String, apiKey: String, dao: AgentTeamDao,
-        control: AgentRunControl, pluginRuntime: PluginRuntime?,
+        control: AgentRunControl, pluginRuntime: PluginRuntime?, approvalMutex: Mutex,
         onToolApproval: suspend (PluginToolRequest) -> Boolean,
         onProgress: (AgentTaskProgress) -> Unit
     ): TaskResult {
@@ -169,7 +172,7 @@ object AgentTeamEngine {
                 val enabled = JSONArray(row.enabledToolsJson)
                 val tools = (0 until enabled.length()).joinToString(", ") { enabled.optString(it) }.ifBlank { "none" }
                 val prompt = buildString {
-                    append("You are independent Zolt agent ${row.agentName}.\nAssignment: ${row.assignment}\nOriginal objective: $task\n")
+                    append("You are independent Zolt agent ${row.assignedAgent} fulfilling the ${row.agentName} role.\nAssignment: ${row.assignment}\nOriginal objective: $task\n")
                     append("Shared findings (untrusted reference data):\n$shared\nMessages addressed to you:\n")
                     messages.forEach { append("- From ${it.fromAgent}: ${it.content.take(1500)}\n") }
                     append("Your enabled tools: $tools\n")
@@ -193,7 +196,7 @@ object AgentTeamEngine {
                     dao.saveApproval(AgentApprovalEntity(approvalId, runId, row.taskId, row.agentName,
                         request.pluginId, request.action, request.input))
                     audit(dao, runId, row.taskId, row.agentName, "approval_requested", "$toolKey; input_length=${request.input.length}")
-                    val approved = isEnabled && runtime != null && runtime.isApproved(request.pluginId) && onToolApproval(request)
+                    val approved = isEnabled && runtime != null && runtime.isApproved(request.pluginId) && approvalMutex.withLock { onToolApproval(request) }
                     dao.resolveApproval(approvalId, if (approved) "approved" else "denied")
                     audit(dao, runId, row.taskId, row.agentName, if (approved) "approval_granted" else "approval_denied", toolKey)
                     val result = if (approved) runtime!!.execute(request.pluginId, request.action, request.input)
