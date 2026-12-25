@@ -250,11 +250,11 @@ private fun SettingsDialog(
         title = { Text("AI provider") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Use an OpenAI-compatible chat-completions endpoint. Your API key is encrypted with Android Keystore on this device.")
+                Text("Choose a provider by entering its endpoint marker or URL. Keys are encrypted with Android Keystore on this device. OpenAI-compatible: https://api.openai.com/v1/chat/completions • Anthropic: anthropic://messages • Gemini: gemini://generateContent")
                 OutlinedTextField(endpoint, { endpoint = it }, label = { Text("Chat completions URL") }, singleLine = true)
                 OutlinedTextField(model, { model = it }, label = { Text("Model name") }, singleLine = true)
                 OutlinedTextField(key, { key = it }, label = { Text("API key") }, singleLine = true)
-                Text("Examples: OpenAI, compatible hosted APIs, or a local server reachable from this phone.",
+                Text("Use a supported model name for the selected provider. Local HTTP is restricted to localhost and the Android emulator host.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
