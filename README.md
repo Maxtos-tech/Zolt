@@ -7,9 +7,9 @@ Zolt is a native Android hybrid-AI workspace built with Kotlin and Jetpack Compo
 > **Verification:** Unit tests passed for this commit; the Android APK build and other checks were still running when this README was updated. The previously successful APK belongs to an earlier commit and does not contain this diagnostic update.  
 > **Release status:** This remains a debug/testing build. It has not yet been installed and validated on a physical Android device, and the review-fixes pull request has not been merged.
 
-## Download the latest verified testing APK
+## Download the latest testing APK
 
-The latest verified APK is available as a GitHub Actions artifact:
+The loader-diagnostics APK will be available as a GitHub Actions artifact after its build succeeds:
 
 1. Open the [latest Android APK workflow](https://github.com/Maxtos-tech/Zolt/actions/runs/51808213423) for the loader-diagnostics update. Wait for it to complete successfully before downloading its artifact.
 2. Scroll to **Artifacts**.
