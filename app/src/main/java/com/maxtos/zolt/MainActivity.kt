@@ -23,6 +23,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.maxtos.zolt.agents.AgentTeamEngine
+import com.maxtos.zolt.agents.PluginToolRequest
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
 import com.maxtos.zolt.data.ChatMessageEntity
 import com.maxtos.zolt.data.MemoryEntity
 import com.maxtos.zolt.data.ZoltDatabase
@@ -84,6 +88,9 @@ private fun ChatScreen() {
     var teamMode by rememberSaveable { mutableStateOf(false) }
     var agentStatus by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
+    var activeTask by remember { mutableStateOf<Job?>(null) }
+    var pendingTool by remember { mutableStateOf<PluginToolRequest?>(null) }
+    var pendingToolDecision by remember { mutableStateOf<CompletableDeferred<Boolean>?>(null) }
     val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         scope.launch {
             uris.forEach { uri ->
@@ -172,6 +179,7 @@ private fun ChatScreen() {
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(value = draft, onValueChange = { draft = it }, modifier = Modifier.weight(1f),
                 placeholder = { Text("Message Zolt…") }, shape = RoundedCornerShape(22.dp), maxLines = 5)
+            if (sending) TextButton(onClick = { activeTask?.cancel() }) { Text("Cancel") }
             Button(enabled = draft.isNotBlank() && !sending, onClick = {
                 val prompt = draft.trim()
                 draft = ""
@@ -200,7 +208,21 @@ private fun ChatScreen() {
                         }
                         val answer = when {
                             localMode -> localAiEngine.send(if (documentContext.isBlank()) prompt else "Use these retrieved document passages as reference material:\\n$documentContext\\n\\nQuestion: $prompt")
-                            teamMode -> AgentTeamEngine.run(if (documentContext.isBlank()) prompt else "Use these retrieved document passages as reference material:\\n$documentContext\\n\\nTask: $prompt", endpoint, model, apiKey) { agentStatus = it }
+                            teamMode -> AgentTeamEngine.run(
+                                if (documentContext.isBlank()) prompt else "Use these retrieved document passages as reference material:\\n$documentContext\\n\\nTask: $prompt",
+                                endpoint, model, apiKey,
+                                onProgress = { agentStatus = it },
+                                pluginRuntime = pluginRuntime,
+                                onToolApproval = { request ->
+                                    val gate = CompletableDeferred<Boolean>()
+                                    pendingTool = request
+                                    pendingToolDecision = gate
+                                    val approved = gate.await()
+                                    pendingTool = null
+                                    pendingToolDecision = null
+                                    approved
+                                }
+                            )
                             else -> AiApiClient.send(endpoint, model, apiKey, requestHistory)
                         }
                         messages.add(ChatTurn("assistant", answer))
