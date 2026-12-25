@@ -251,11 +251,14 @@ class GitHubIntegration(private val token: String) {
             if (selected.size >= 200) break
         }
         val result = linkedMapOf<String, String>()
+        var totalImportedBytes = 0L
         selected.forEach { (path, sha) ->
             val blob = request("/repos/${segment(fullName.substringBefore('/'))}/${segment(fullName.substringAfter('/'))}/git/blobs/$sha")
             if (blob.optString("encoding") == "base64") {
                 val bytes = Base64.decode(blob.getString("content").replace("\n", ""), Base64.DEFAULT)
                 if (bytes.size <= 1_048_576 && bytes.none { it == 0.toByte() }) {
+                    totalImportedBytes += bytes.size
+                    require(totalImportedBytes <= MAX_IMPORT_BYTES) { "Repository import exceeds the 20 MB safety limit." }
                     val text = String(bytes, Charsets.UTF_8)
                     if (!containsLikelySecret(text)) result[path] = text
                 }
@@ -318,6 +321,7 @@ class GitHubIntegration(private val token: String) {
 
     private companion object {
         const val MAX_API_RESPONSE_BYTES = 20 * 1024 * 1024
+        const val MAX_IMPORT_BYTES = 20 * 1024 * 1024
         const val MAX_LOG_EXPANDED_BYTES = 10 * 1024 * 1024
         const val MAX_LOG_ENTRIES = 1000
     }
