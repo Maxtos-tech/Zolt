@@ -298,6 +298,7 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
                     ) { Text("+ New chat") }
                     OutlinedButton(
                         modifier = Modifier.weight(1f),
+                        enabled = !sending,
                         onClick = {
                             scope.launch { chatSessions = database.chatMessageDao().getSessions(); showChatHistory = true }
                         }
@@ -430,9 +431,10 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
             if (sending) TextButton(onClick = { activeTask?.cancel() }) { Text("Cancel") }
             Button(enabled = draft.isNotBlank() && !sending, onClick = {
                 val prompt = draft.trim()
+                val conversationId = activeChatId
                 draft = ""
                 messages.add(ChatTurn("user", prompt))
-                scope.launch { appendChatTurn(context, activeChatId, "user", prompt) }
+                scope.launch { appendChatTurn(context, conversationId, "user", prompt) }
                 sending = true
                 error = null
                 if (teamMode) agentRunControl = AgentRunControl()
@@ -508,7 +510,7 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
                         val builderResponse = if (softwareBuilderMode) BuilderProtocol.parse(answer) else null
                         val finalText = builderResponse?.displayText?.ifBlank { "I prepared file changes for your review." } ?: answer
                         messages.add(ChatTurn("assistant", finalText))
-                        scope.launch { appendChatTurn(context, activeChatId, "assistant", finalText) }
+                        scope.launch { appendChatTurn(context, conversationId, "assistant", finalText) }
                         if (builderResponse != null) pendingBuilderPlan = builderResponse.plan
                     } catch (e: CancellationException) {
                         error = "Agent task cancelled."
