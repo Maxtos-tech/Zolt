@@ -12,7 +12,7 @@ import kotlinx.coroutines.withContext
 data class IndexedDocument(val id: String, val name: String, val chunks: Int)
 
 class DocumentRepository(private val context: Context, private val dao: DocumentDao) {
-    suspend fun import(uri: Uri, displayName: String, mimeType: String): IndexedDocument =
+    suspend fun importDocument(uri: Uri, displayName: String, mimeType: String): IndexedDocument =
         withContext(Dispatchers.IO) {
             val extension = displayName.substringAfterLast('.', "").lowercase()
             require(extension in setOf("pdf", "txt", "md", "csv", "json", "xml", "html", "htm", "docx", "rtf")) {
@@ -57,6 +57,7 @@ class DocumentRepository(private val context: Context, private val dao: Document
             val terms = query.lowercase().split(Regex("[^\\p{L}\\p{N}]+"))
                 .filter { it.length >= 3 }.distinct().take(16)
             if (terms.isEmpty()) return@withContext ""
+            val documents = dao.getDocuments().associateBy { it.id }
             val ranked = dao.getRecentChunks(400).map { chunk ->
                 val lower = chunk.content.lowercase()
                 val score = terms.sumOf { term -> if (lower.contains(term)) 1 else 0 }
@@ -64,7 +65,7 @@ class DocumentRepository(private val context: Context, private val dao: Document
             }.filter { it.second > 0 }.sortedByDescending { it.second }.take(5)
             val builder = StringBuilder()
             ranked.forEach { (chunk, _) ->
-                val doc = dao.getDocuments().firstOrNull { it.id == chunk.documentId } ?: return@forEach
+                val doc = documents[chunk.documentId] ?: return@forEach
                 val part = "\n[Document: ${doc.displayName}, section ${chunk.chunkIndex + 1}]\n${chunk.content}\n"
                 if (builder.length + part.length <= maxCharacters) builder.append(part)
             }
