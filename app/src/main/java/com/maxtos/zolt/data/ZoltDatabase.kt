@@ -125,7 +125,6 @@ abstract class ZoltDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("CREATE TABLE IF NOT EXISTS documents (id TEXT NOT NULL PRIMARY KEY, displayName TEXT NOT NULL, mimeType TEXT NOT NULL, importedAt INTEGER NOT NULL, characterCount INTEGER NOT NULL)")
                 db.execSQL("CREATE TABLE IF NOT EXISTS document_chunks (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, documentId TEXT NOT NULL, chunkIndex INTEGER NOT NULL, content TEXT NOT NULL)")
-                db.execSQL("CREATE INDEX IF NOT EXISTS index_document_chunks_documentId ON document_chunks(documentId)")
             }
         }
 
