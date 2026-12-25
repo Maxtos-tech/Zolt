@@ -271,4 +271,3 @@ class GitHubIntegration(private val token: String) {
         }
     }
 }
-}
