@@ -1,91 +1,62 @@
 # Zolt
 
-Zolt is a native Android hybrid-AI workspace. The project is being built in small, verified stages.
+Zolt is a native Android hybrid-AI workspace with online AI, on-device model support, a project workspace, Agent Teams, document retrieval, skills, and permission-controlled built-in tools.
 
-## Download Zolt APK
+## Download the latest test APK
 
-**[Download the latest Zolt APK](https://github.com/Maxtos-tech/Zolt/releases/download/latest/app-debug.apk)**
+**[Open the latest verified APK build (GitHub Actions)](https://github.com/Maxtos-tech/Zolt/actions/runs/51780331085)**
 
-If the download link is not ready yet, open [Latest Zolt APK release](https://github.com/Maxtos-tech/Zolt/releases/tag/latest). The APK is published automatically after a successful build on the `main` branch.
+On the workflow page, open **Artifacts** and download **zolt-debug-apk**. GitHub downloads the artifact as a ZIP; extract it and install the APK inside.
 
-This is currently a debug/testing APK, not a production-signed release. Android may ask you to allow installation from your browser or file manager.
+- Build branch: `security-hardening`
+- Commit: `7bca38623258ffb735a46f62d63502118b6b49c8`
+- Build status: Android APK workflow succeeded; security workflow and CodeQL succeeded for this commit.
+- Artifact expiry shown by GitHub: **January 24, 2027**.
+- This is a **debug/testing build**, not a production-signed release.
+- The security-hardening changes are in draft PR [#13](https://github.com/Maxtos-tech/Zolt/pull/13) and have **not been merged into `main`**. The artifact is therefore a test build from that branch, not the current `main` release.
 
-## Current foundation
+If GitHub asks you to sign in to access the artifact, sign in with an account that can access this repository. Android may ask you to permit installation from the browser or file manager.
 
-- Kotlin + Jetpack Compose
-- Android application module: `:app`
+## Build history
+
+- [Latest verified APK workflow run](https://github.com/Maxtos-tech/Zolt/actions/runs/51780331085)
+- [Security workflow run](https://github.com/Maxtos-tech/Zolt/actions/runs/51780331158)
+- [All Android APK builds](https://github.com/Maxtos-tech/Zolt/actions/workflows/android.yml)
+- [Security hardening pull request #13](https://github.com/Maxtos-tech/Zolt/pull/13)
+
+## Current capabilities in the security-hardening test build
+
+- **AI chat:** online provider support and an on-device local AI option.
+- **Local AI:** LiteRT-LM runtime for imported `.litertlm` models. GGUF/llama.cpp is not included. Device performance depends on model size and available RAM.
+- **Builder workspace:** structured file-change plans, review/approval before applying changes, local project files, backups and undo, plus optional GitHub repository and Actions integration. It does not provide a hardened local build sandbox or unrestricted command execution.
+- **Agent Teams:** persisted task board, specialist roles, task dependencies, retries, approvals, audit history, pause/resume checkpoints and cancellation. Agent Teams requires an online AI provider in this build; it is not a set of independent OS processes.
+- **Skills:** import GitHub skills or ZIP packages containing one `SKILL.md` and supported text/reference files. Review before enabling. Scripts, APKs, binaries and arbitrary code are not executed. ZIP limits and file-type restrictions are enforced by the importer.
+- **Documents:** import supported PDF, DOCX, TXT, Markdown, CSV, JSON, XML, HTML and RTF files for local text extraction and retrieval. Scanned PDFs are not OCR'd; password-protected PDFs are not supported.
+- **Plugins:** built-in calculator and text tools with capability checks, approvals, permission history and revocation. Arbitrary third-party executable plugins are not enabled.
+- **Security Center:** view built-in plugin capabilities and permission history. GitHub credentials and provider keys are protected using Android Keystore-backed storage.
+- **Appearance:** dark and light themes, including a mobile-oriented workspace UI.
+- **Launcher icon:** adaptive Android launcher icon with dark/purple Zolt branding and monochrome support.
+
+## Important security and testing limitations
+
+This APK is suitable for **controlled testing**, not yet a production release.
+
+- The local Room database is stored in app-private storage but is not currently encrypted with a database-level encryption layer.
+- Built-in plugins use application-level capability controls; they are not isolated in a separate OS process. Third-party executable plugins remain disabled.
+- Remote GitHub Actions build/test execution is not a general-purpose hardened sandbox. Review workflows and permissions before dispatching them.
+- Imported documents and skills are treated as untrusted input, but the importer is not a full malware scanner.
+- Automated unit tests, APK build and CodeQL passed for the linked commit. A passing CodeQL run does not prove that an app has no vulnerabilities.
+- Dependency Review is evaluated on pull-request events; it was skipped on the push build.
+- The APK still needs installation and end-to-end testing on a real Android device, including performance, accessibility, icon display and smaller-screen layouts.
+
+Report security issues privately where possible. See [SECURITY.md](SECURITY.md).
+
+## Development and contribution
+
+- Android app module: `:app`
+- Language/UI: Kotlin and Jetpack Compose
 - Minimum Android version: Android 8.0 (API 26)
-- Java 17 toolchain
-- GitHub Actions cloud APK build and release publishing
-- Chat-first starter screen with system light/dark theme support
+- Java toolchain: 17
+- CI: GitHub Actions for APK builds and security checks
 
-## Build status and workflow
-
-[Open Android APK build history](https://github.com/Maxtos-tech/Zolt/actions/workflows/android.yml)
-
-Every push to `main` starts the **Android APK** workflow. A new APK release is published only after a successful build.
-
-## Project principles
-
-- Local-first AI with optional online model providers.
-- No artificial local usage quota; actual performance depends on device memory, storage, thermals, and model size.
-- API credentials must never be committed to the repository.
-- Skills and plugins will be reviewed and permission-controlled before execution.
-- Sensitive actions require user approval.
-
-## Development roadmap
-
-1. Android foundation and automated APK build.
-2. Local model runtime and model management.
-3. Online provider connections.
-4. Agent engine and agent teams.
-5. GitHub skills and permission-controlled plugins.
-6. Local memory, Android integrations, security hardening, and performance tuning.
-
-The first build is a starter shell. AI inference and agent execution are not implemented yet.
-
-
-## Offline AI, Skills and Plugins
-
-### Offline local AI
-Zolt includes an on-device LiteRT-LM runtime. Import a `.litertlm` model from Android's file picker in **Local AI**, load it once, then enable **Offline local AI** in the chat screen. Inference uses the device CPU and app-private model/cache storage; no API key or network is needed after the model is imported. Only one local model is loaded at a time.
-
-A small starting model is [Gemma 3 1B IT (LiteRT-LM)](https://huggingface.co/litert-community/Gemma3-1B-IT). The repository is gated by Google's Gemma terms: sign in to Hugging Face and accept the model licence before downloading. Choose a compact `.litertlm` file, not a `.task` or GGUF file. Model size and performance vary by device. The 1B model is a practical starting point for a 6 GB RAM phone, not a guarantee of a particular speed.
-
-**Format note:** this first offline runtime uses LiteRT-LM `.litertlm` models. GGUF/llama.cpp model support is not included in this build.
-
-### Skills
-Import GitHub `SKILL.md` files in **Skills**, then explicitly enable the skills you want. Enabled skill content is added as bounded, untrusted task guidance to online chat and to the local model when it is loaded. Skills do not run shell commands or arbitrary code.
-
-### Plugins
-Open **Plugins**, approve a plugin, choose an action, and run it. The current host includes offline calculator and text tools. Compatible local models can also call these tools through LiteRT-LM tool calling; every call is checked against the plugin approval. Downloaded scripts, APKs, shell commands, and arbitrary JVM code are never executed.
-
-### Security and limitations
-- Plugin approvals are stored locally on the device and can be revoked.
-- Imported skills are treated as untrusted instructions and are bounded before being added to model context.
-- Online providers remain optional; their usage is subject to their own pricing and rate limits.
-- Local model inference has no provider quota, but speed and model size are limited by device hardware and available RAM.
-- Device testing is still required before treating this APK as a production release.
-
-
-## GPT Engineer-style Software Builder
-
-Use **Builder** in the chat controls to switch Zolt into software-engineering mode. Describe an app, feature or bug in plain language. Zolt then follows a prompt-to-project workflow: clarify essential requirements, state assumptions, design the architecture, outline a file tree, generate complete source files, and provide setup/build steps and a verification checklist. Builder guidance is included in online chat, Agent Teams and the configured local model.
-
-This is an original GPT Engineer-inspired workflow, not a bundled copy of the GPT Engineer repository. In this version, generated code is returned in chat using `<<<FILE: relative/path>>>` markers for review and copying. It does not yet write generated files directly into a selected project folder, run a build, or automatically apply code changes. Review generated code before using it; Zolt does not execute generated code.
-
-
-## Agent Teams, document retrieval and security
-
-### Independent Agent Teams
-Agent Teams now uses a manager call to create specialist assignments, then runs Researcher, Planner, Builder, Security and Tester agents concurrently. Agents share a bounded in-memory task board; a final lead call synthesizes the results. The chat screen provides cancellation. Agents can request one of Zolt's allow-listed built-in tools using a structured tool request; the plugin must already be enabled and the user must approve each requested action.
-
-This is model-mediated delegation, not separate operating-system processes or autonomous background workers. It requires an online provider in this release. Agent tool calls are limited to the host actions listed below.
-
-### Documents
-Use **Documents** to import PDF, DOCX, TXT, Markdown, CSV, JSON, XML, HTML or RTF files. Text is extracted and indexed in the local Room database, split into chunks, and the most relevant chunks are added to chat context. Imports are limited to 25 MB and extracted text to 1 million characters. Scanned/image-only PDFs are not OCR'd in this version; password-protected PDFs are not supported. Delete a document from the library to remove its indexed chunks.
-
-### Plugin security
-Zolt does not execute downloaded plugin code. Its built-in Calculator and Text tools are fixed host implementations with an allow-list, explicit plugin enablement, action/input limits and a bounded on-device audit log. Agent Team tool requests require an additional one-time user approval. This is an application capability boundary, not an OS process sandbox; arbitrary third-party executable plugins are intentionally not supported.
-
-Dependabot checks Gradle and GitHub Actions dependencies weekly. Pull requests run dependency review, and CodeQL scans the Kotlin/Java application. Permission-gateway unit tests run in the security workflow. See [SECURITY.md](SECURITY.md).
+Never commit API keys, access tokens, signing credentials or private user data to the repository. Review generated code and project changes before applying them.
