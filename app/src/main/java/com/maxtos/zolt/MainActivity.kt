@@ -664,7 +664,6 @@ private fun SkillsDialog(importer: GitHubSkillImporter, onDismiss: () -> Unit) {
     var skills by remember { mutableStateOf(importer.listImportedSkills()) }
     var status by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var skillRefresh by remember { mutableIntStateOf(0) }
     val zipPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
             busy = true
@@ -730,7 +729,7 @@ private fun SkillsDialog(importer: GitHubSkillImporter, onDismiss: () -> Unit) {
                                 Checkbox(checked = importer.isEnabled(skill.fileName),
                                     enabled = importer.isReviewed(skill.fileName), onCheckedChange = {
                                         importer.setEnabled(skill.fileName, it)
-                                        skillRefresh++
+                                        skills = importer.listImportedSkills()
                                     })
                                 Text(if (importer.isReviewed(skill.fileName)) "Enable in AI context" else "Review before enabling",
                                     style = MaterialTheme.typography.labelSmall)
