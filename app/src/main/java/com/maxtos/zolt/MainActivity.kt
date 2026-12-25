@@ -125,6 +125,7 @@ private fun ChatScreen() {
     LaunchedEffect(Unit) {
         agentTeamDao.markInterruptedTasks()
         agentTeamDao.markInterruptedRuns()
+        agentTeamDao.expireInterruptedApprovals()
         messages.addAll(loadHistory(context))
     }
 
