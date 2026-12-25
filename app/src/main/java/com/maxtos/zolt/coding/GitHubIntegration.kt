@@ -161,7 +161,7 @@ class GitHubIntegration(private val token: String) {
                             if (count <= 0) break
                             output.append(String(buffer, 0, count, Charsets.UTF_8))
                         }
-                        output.append("\\n")
+                        output.append("\n")
                     }
                     zip.closeEntry()
                     entry = zip.nextEntry
