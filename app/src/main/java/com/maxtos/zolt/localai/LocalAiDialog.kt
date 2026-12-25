@@ -23,7 +23,8 @@ fun LocalAiDialog(
     memories: MemoryRepository,
     skills: GitHubSkillImporter,
     onDismiss: () -> Unit,
-    onLoaded: (String) -> Unit
+    onLoaded: (String) -> Unit,
+    onUnloaded: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -78,7 +79,10 @@ fun LocalAiDialog(
                         }
                         TextButton(onClick = {
                             scope.launch {
-                                if (engine.modelName() == file.name) engine.unload()
+                                if (engine.modelName() == file.name) {
+                                    engine.unload()
+                                    onUnloaded()
+                                }
                                 store.deleteModel(file)
                                 models = store.models()
                                 if (selected == file.absolutePath) selected = null
@@ -128,7 +132,7 @@ fun LocalAiDialog(
             }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Working…" else "Load selected model") }
             if (engine.isLoaded()) {
                 Text("Loaded: " + engine.modelName(), color = MaterialTheme.colorScheme.primary)
-                TextButton(onClick = { scope.launch { engine.unload(); status = "Local model unloaded." } }) {
+                TextButton(onClick = { scope.launch { engine.unload(); onUnloaded(); status = "Local model unloaded." } }) {
                     Text("Unload model")
                 }
             }
