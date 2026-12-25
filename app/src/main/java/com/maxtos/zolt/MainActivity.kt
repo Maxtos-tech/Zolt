@@ -28,6 +28,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.maxtos.zolt.agents.AgentTeamEngine
 import com.maxtos.zolt.agents.AgentRunControl
 import com.maxtos.zolt.agents.AgentProfileStore
@@ -503,12 +504,21 @@ private fun ChatScreen() {
 private fun MessageBubble(turn: ChatTurn) {
     val user = turn.role == "user"
     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (user) Arrangement.End else Arrangement.Start) {
-        Surface(Modifier.fillMaxWidth(0.9f), shape = RoundedCornerShape(18.dp),
-            color = if (user) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant) {
-            Column(Modifier.padding(13.dp)) {
-                Text(if (user) "You" else "Zolt", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(4.dp))
-                Text(turn.content, style = MaterialTheme.typography.bodyLarge)
+        Surface(
+            Modifier.fillMaxWidth(if (user) 0.88f else 0.94f)
+                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = if (user) 0.16f else 0.38f), RoundedCornerShape(21.dp)),
+            shape = RoundedCornerShape(topStart = 21.dp, topEnd = 21.dp,
+                bottomEnd = if (user) 7.dp else 21.dp, bottomStart = if (user) 21.dp else 7.dp),
+            color = if (user) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f)
+                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f)
+        ) {
+            Column(Modifier.padding(horizontal = 15.dp, vertical = 12.dp)) {
+                Text(if (user) "YOU" else "ZOLT • AI", style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold, letterSpacing = 1.0.sp,
+                    color = if (user) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.height(6.dp))
+                Text(turn.content, style = MaterialTheme.typography.bodyLarge,
+                    color = if (user) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
