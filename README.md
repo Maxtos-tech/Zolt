@@ -43,3 +43,26 @@ Every push to `main` starts the **Android APK** workflow. A new APK release is p
 6. Local memory, Android integrations, security hardening, and performance tuning.
 
 The first build is a starter shell. AI inference and agent execution are not implemented yet.
+
+
+## Offline AI, Skills and Plugins
+
+### Offline local AI
+Zolt includes an on-device LiteRT-LM runtime. Import a `.litertlm` model from Android's file picker in **Local AI**, load it once, then enable **Offline local AI** in the chat screen. Inference uses the device CPU and app-private model/cache storage; no API key or network is needed after the model is imported. Only one local model is loaded at a time.
+
+A small starting model is [Gemma 3 1B IT (LiteRT-LM)](https://huggingface.co/litert-community/Gemma3-1B-IT). The repository is gated by Google's Gemma terms: sign in to Hugging Face and accept the model licence before downloading. Choose a compact `.litertlm` file, not a `.task` or GGUF file. Model size and performance vary by device. The 1B model is a practical starting point for a 6 GB RAM phone, not a guarantee of a particular speed.
+
+**Format note:** this first offline runtime uses LiteRT-LM `.litertlm` models. GGUF/llama.cpp model support is not included in this build.
+
+### Skills
+Import GitHub `SKILL.md` files in **Skills**, then explicitly enable the skills you want. Enabled skill content is added as bounded, untrusted task guidance to online chat and to the local model when it is loaded. Skills do not run shell commands or arbitrary code.
+
+### Plugins
+Open **Plugins**, approve a plugin, choose an action, and run it. The current host includes offline calculator and text tools. Compatible local models can also call these tools through LiteRT-LM tool calling; every call is checked against the plugin approval. Downloaded scripts, APKs, shell commands, and arbitrary JVM code are never executed.
+
+### Security and limitations
+- Plugin approvals are stored locally on the device and can be revoked.
+- Imported skills are treated as untrusted instructions and are bounded before being added to model context.
+- Online providers remain optional; their usage is subject to their own pricing and rate limits.
+- Local model inference has no provider quota, but speed and model size are limited by device hardware and available RAM.
+- Device testing is still required before treating this APK as a production release.
