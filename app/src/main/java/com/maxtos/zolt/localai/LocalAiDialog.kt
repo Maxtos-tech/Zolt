@@ -1,5 +1,7 @@
 package com.maxtos.zolt.localai
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -8,6 +10,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -31,11 +34,13 @@ fun LocalAiDialog(
     var models by remember { mutableStateOf(store.models()) }
     var selected by remember { mutableStateOf<String?>(null) }
     var status by remember { mutableStateOf("") }
+    var diagnosticReport by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var loadSucceeded by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
             busy = true
+            diagnosticReport = ""
             status = "Importing model into private storage…"
             try {
                 val file = store.importModel(uri)
@@ -87,6 +92,7 @@ fun LocalAiDialog(
                                 store.deleteModel(file)
                                 models = store.models()
                                 if (selected == file.absolutePath) selected = null
+                                diagnosticReport = ""
                                 status = "Model deleted."
                             }
                         }) { Text("Delete") }
@@ -97,6 +103,7 @@ fun LocalAiDialog(
                 val file = models.firstOrNull { it.absolutePath == selected } ?: return@Button
                 busy = true
                 loadSucceeded = false
+                diagnosticReport = ""
                 status = "Loading model… this may take several seconds."
                 scope.launch {
                     try {
@@ -114,19 +121,25 @@ fun LocalAiDialog(
                         onLoaded(file.name)
                     } catch (e: Exception) {
                         loadSucceeded = false
-                        // Preserve the complete Kotlin/native stack trace. The short cause chain
-                        // often hides the exact LiteRT-LM call that failed on-device.
-                        status = buildString {
-                            append("Model load failed. Full diagnostic details:\n\n")
+                        val stage = (e as? LocalModelLoadException)?.failedStage
+                        diagnosticReport = buildString {
+                            append("ZOLT LOCAL MODEL LOADER FAILURE\n")
+                            append("Exact stage: ").append(stage ?: "Failure before loader stage was reported").append("\n")
+                            append("Exception: ").append(e.javaClass.name).append("\n")
+                            append("Message: ").append(e.message ?: "(no message)").append("\n\n")
+                            append("FULL STACK TRACE\n")
                             append(e.stackTraceToString())
-                            append("\n\nFile: ").append(file.name)
+                            append("\n\nSELECTED MODEL\n")
+                            append("File: ").append(file.name)
                             append("\nSize: ").append(file.length()).append(" bytes")
                             append("\nReadable: ").append(file.canRead())
                             append("\nAbsolute path: ").append(file.absolutePath)
                             append("\nAndroid API: ").append(Build.VERSION.SDK_INT)
                             append("\nCPU ABI: ").append(Build.SUPPORTED_ABIS.joinToString())
-                            append("\n\nKeep this screen open and share the complete diagnostic text.")
+                            append("\n\nPlease copy this complete report when asking for help.")
                         }
+                        status = "Model load failed at: " + (stage ?: "an unclassified stage") +
+                            ". Expand the diagnostic report below."
                     } finally { busy = false }
                 }
             }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Working…" else "Load selected model") }
@@ -137,6 +150,25 @@ fun LocalAiDialog(
                 }
             }
             if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodySmall)
+            if (diagnosticReport.isNotBlank()) {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+                    Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("DIAGNOSTIC REPORT", style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onErrorContainer)
+                        SelectionContainer {
+                            Text(diagnosticReport, style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer)
+                        }
+                        OutlinedButton(onClick = {
+                            val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            clipboard.setPrimaryClip(ClipData.newPlainText("Zolt model loader diagnostic", diagnosticReport))
+                            status = "Diagnostic report copied. Paste it into your support message."
+                        }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Copy full diagnostic report")
+                        }
+                    }
+                }
+            }
             Text("For a 6 GB RAM phone, choose a compact 1B-class model. The model must be installed before offline use.",
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
