@@ -3,6 +3,7 @@ package com.maxtos.zolt.skills
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
@@ -38,10 +39,11 @@ class GitHubSkillImporter(context: Context) {
 
     /** ZIP entries are inert data. No script, binary, or command is executed. */
     suspend fun importSkillZip(input: InputStream): ImportedSkill = withContext(Dispatchers.IO) {
+        val archiveBytes = input.use { readBounded(it, MAX_ZIP_ARCHIVE_BYTES) }
         val files = linkedMapOf<String, ByteArray>()
         var expanded = 0
         var count = 0
-        ZipInputStream(input.buffered()).use { zip ->
+        ZipInputStream(ByteArrayInputStream(archiveBytes)).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
                 count++
@@ -50,8 +52,10 @@ class GitHubSkillImporter(context: Context) {
                 require(!entryName.startsWith("/") && !entryName.matches(Regex("^[A-Za-z]:.*"))) {
                     "ZIP contains an absolute path."
                 }
-                val parts = entryName.split('/')
-                require(parts.none { it == ".." || it == "." }) { "ZIP contains an unsafe path." }
+                val parts = entryName.trimEnd('/').split('/')
+                require(parts.isNotEmpty() && parts.none { it.isBlank() || it == ".." || it == "." }) {
+                    "ZIP contains an unsafe path."
+                }
                 if (!entry.isDirectory) {
                     val lower = parts.lastOrNull().orEmpty().lowercase()
                     val allowed = lower == "skill.md" || lower.endsWith(".md") || lower.endsWith(".txt") ||
@@ -210,6 +214,7 @@ class GitHubSkillImporter(context: Context) {
         private const val MAX_SKILL_BYTES = 256 * 1024
         private const val MAX_FILE_BYTES = 256 * 1024
         private const val MAX_ZIP_EXPANDED_BYTES = 2 * 1024 * 1024
+        private const val MAX_ZIP_ARCHIVE_BYTES = 4 * 1024 * 1024
         private const val MAX_ZIP_ENTRIES = 100
         private const val MAX_REFERENCE_FILE_CHARS = 3_000
     }
