@@ -166,12 +166,21 @@ class ProjectWorkspace(context: Context) {
                     temp.writeText(item.after, Charsets.UTF_8)
                     check(temp.renameTo(target)) { "Could not safely write ${item.path}" }
                     changed += target to if (existed) item.before else null
+                    if (!existed) {
+                        val marker = File(history, "${pathKey(item.path)}-${System.currentTimeMillis()}-${changed.size}.created")
+                        check(marker.createNewFile()) { "Could not record the new-file undo point." }
+                    }
                 } finally { temp.delete() }
             }
             return previews.size
         } catch (failure: Exception) {
             changed.asReversed().forEach { (file, old) ->
-                if (old == null) file.delete() else runCatching { file.writeText(old, Charsets.UTF_8) }
+                if (old == null) {
+                    file.delete()
+                    val key = pathKey(file.relativeTo(dir).invariantSeparatorsPath)
+                    history.listFiles()?.filter { it.name.startsWith("$key-") && it.name.endsWith(".created") }
+                        ?.forEach { it.delete() }
+                } else runCatching { file.writeText(old, Charsets.UTF_8) }
             }
             throw failure
         }
@@ -194,7 +203,14 @@ class ProjectWorkspace(context: Context) {
     fun undo(project: String, path: String): Boolean {
         val f = resolve(project, path)
         val history = File(projectDir(project), ".zolt-history")
-        val backup = history.listFiles()?.filter { it.name.startsWith("${pathKey(path)}-") && it.name.endsWith(".bak") }?.maxByOrNull { it.lastModified() } ?: return false
+        val backup = history.listFiles()?.filter {
+            it.name.startsWith("${pathKey(path)}-") && (it.name.endsWith(".bak") || it.name.endsWith(".created"))
+        }?.maxByOrNull { it.lastModified() } ?: return false
+        if (backup.name.endsWith(".created")) {
+            if (f.exists()) require(f.delete()) { "Could not remove the created file." }
+            require(backup.delete()) { "Could not clear the undo record." }
+            return true
+        }
         val temp = File(f.parentFile, ".${f.name}.zolt-restore")
         temp.writeText(backup.readText(Charsets.UTF_8), Charsets.UTF_8)
         check(temp.renameTo(f)) { temp.delete(); "Could not restore backup." }
