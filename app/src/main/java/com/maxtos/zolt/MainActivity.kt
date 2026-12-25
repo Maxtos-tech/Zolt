@@ -224,12 +224,12 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
                     Text("YOUR AI WORKSPACE", style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing = 1.1.sp)
                     HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                    @Composable fun drawerItem(label: String, action: () -> Unit) {
-                        NavigationDrawerItem(label = { Text(label) }, selected = false,
+                    @Composable fun drawerItem(label: String, enabled: Boolean = !sending, action: () -> Unit) {
+                        NavigationDrawerItem(label = { Text(label) }, selected = false, enabled = enabled,
                             onClick = { scope.launch { drawerState.close(); action() } })
                     }
                     drawerItem("Chat") { teamMode = false; softwareBuilderMode = false }
-                    drawerItem("Agent Teams") {
+                    drawerItem("Agent Teams", enabled = !sending || teamMode) {
                         // Agent Teams always requires the online provider. Do not leave
                         // Offline mode selected, or the local-AI branch would silently win.
                         localMode = false
@@ -333,7 +333,7 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Switch(checked = localMode, onCheckedChange = { enabled ->
+                    Switch(checked = localMode, enabled = localAiEngine.isLoaded() && !sending, onCheckedChange = { enabled ->
                         localMode = enabled
                         if (enabled) {
                             teamMode = false
@@ -425,7 +425,7 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
                         Text("Your next message will be assigned to five specialist agents.",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
                     }
-                    TextButton(onClick = { teamMode = false }) { Text("Chat mode") }
+                    TextButton(enabled = !sending, onClick = { teamMode = false }) { Text("Chat mode") }
                 }
             }
         }
