@@ -72,7 +72,20 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun ZoltApp() {
-    val dark = isSystemInDarkTheme()
+    val context = LocalContext.current
+    val uiPreferences = remember { context.getSharedPreferences("zolt_ui", android.content.Context.MODE_PRIVATE) }
+    var themeMode by rememberSaveable {
+        mutableStateOf(uiPreferences.getString("theme_mode", "system") ?: "system")
+    }
+    val dark = when (themeMode) {
+        "dark" -> true
+        "light" -> false
+        else -> isSystemInDarkTheme()
+    }
+    val changeTheme: (String) -> Unit = { selected ->
+        themeMode = selected
+        uiPreferences.edit().putString("theme_mode", selected).apply()
+    }
     val purple = Color(0xFFB12CFF)
     val scheme = if (dark) {
         darkColorScheme(
@@ -114,13 +127,14 @@ private fun ZoltApp() {
         )
     ) {
         Surface(Modifier.fillMaxSize(), color = scheme.background) {
-            ChatScreen()
+            ChatScreen(themeMode = themeMode, onThemeModeChange = changeTheme)
         }
     }
 }
 
 @Composable
-private fun ChatScreen() {
+private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
+    val darkTheme = themeMode == "dark" || (themeMode == "system" && isSystemInDarkTheme())
     val context = LocalContext.current
     val store = remember { SecureStore(context) }
     val database = remember { ZoltDatabase.getInstance(context) }
@@ -191,7 +205,7 @@ private fun ChatScreen() {
         Modifier.fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    if (isSystemInDarkTheme()) listOf(Color(0xFF170820), Color(0xFF08060B), Color(0xFF08060B))
+                    if (darkTheme) listOf(Color(0xFF170820), Color(0xFF08060B), Color(0xFF08060B))
                     else listOf(Color(0xFFF3E7FC), Color(0xFFFAF7FC), Color(0xFFFAF7FC))
                 )
             )
@@ -217,7 +231,7 @@ private fun ChatScreen() {
                 }
                 Surface(
                     shape = RoundedCornerShape(15.dp),
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = if (isSystemInDarkTheme()) 0.16f else 0.08f)
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = if (darkTheme) 0.16f else 0.08f)
                 ) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -442,14 +456,22 @@ private fun ChatScreen() {
         }
     }
 
-    if (showSettings) SettingsDialog(endpoint, model, apiKey, { showSettings = false }) { newEndpoint, newModel, newKey ->
-        endpoint = newEndpoint.trim()
-        model = newModel.trim()
-        apiKey = newKey
-        store.saveConfig(endpoint, model)
-        store.saveApiKey(apiKey)
-        showSettings = false
-    }
+    if (showSettings) SettingsDialog(
+        initialEndpoint = endpoint,
+        initialModel = model,
+        initialKey = apiKey,
+        themeMode = themeMode,
+        onThemeModeChange = onThemeModeChange,
+        onDismiss = { showSettings = false },
+        onSave = { newEndpoint, newModel, newKey ->
+            endpoint = newEndpoint.trim()
+            model = newModel.trim()
+            apiKey = newKey
+            store.saveConfig(endpoint, model)
+            store.saveApiKey(apiKey)
+            showSettings = false
+        }
+    )
 
     if (showMemory) MemoryDialog(memoryRepository, { showMemory = false })
     if (showWorkspace) WorkspaceDialog(projectWorkspace) { showWorkspace = false }
@@ -538,6 +560,7 @@ private fun MessageBubble(turn: ChatTurn) {
 @Composable
 private fun SettingsDialog(
     initialEndpoint: String, initialModel: String, initialKey: String,
+    themeMode: String, onThemeModeChange: (String) -> Unit,
     onDismiss: () -> Unit, onSave: (String, String, String) -> Unit
 ) {
     var endpoint by remember { mutableStateOf(initialEndpoint) }
@@ -545,6 +568,17 @@ private fun SettingsDialog(
     var key by remember { mutableStateOf(initialKey) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("AI provider settings") }, text = {
         Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("APPEARANCE", style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+            Text("Choose how Zolt looks", style = MaterialTheme.typography.titleSmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(selected = themeMode == "system", onClick = { onThemeModeChange("system") }, label = { Text("System") })
+                FilterChip(selected = themeMode == "dark", onClick = { onThemeModeChange("dark") }, label = { Text("Dark") })
+                FilterChip(selected = themeMode == "light", onClick = { onThemeModeChange("light") }, label = { Text("Light") })
+            }
+            HorizontalDivider()
+            Text("AI PROVIDER", style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
             Text("OpenAI-compatible: enter a full HTTPS chat-completions URL. Anthropic: anthropic://messages. Gemini: gemini://generateContent.")
             OutlinedTextField(endpoint, { endpoint = it }, label = { Text("Provider endpoint") }, singleLine = true)
             OutlinedTextField(model, { model = it }, label = { Text("Model name") }, singleLine = true)
