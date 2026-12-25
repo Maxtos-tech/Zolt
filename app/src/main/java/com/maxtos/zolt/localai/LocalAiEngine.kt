@@ -67,7 +67,7 @@ class LocalAiEngine(context: Context) {
             val active = conversation ?: error("Load a local model in Local AI before chatting.")
             val output = StringBuilder()
             active.sendMessageAsync(prompt).collect { message ->
-                if (message.finishReason == null) output.append(message.contents.toString())
+                output.append(message.contents.toString())
             }
             output.toString().ifBlank { "The local model returned an empty response." }
         }
