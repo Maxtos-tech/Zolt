@@ -114,3 +114,20 @@ class PluginRuntime(private val preferences: android.content.SharedPreferences) 
         private fun peek(): Char? = source.getOrNull(index)
     }
 }
+
+
+/** Tool bridge exposed to compatible on-device models. Each call is still permission-gated. */
+class ZoltOfflineTools(private val runtime: PluginRuntime) : com.google.ai.edge.litertlm.ToolSet {
+    @com.google.ai.edge.litertlm.Tool(description = "Evaluate a basic arithmetic expression using the approved offline calculator plugin.")
+    fun calculate(@com.google.ai.edge.litertlm.ToolParam(description = "Arithmetic expression using numbers, parentheses, +, -, *, / or %.") expression: String): String =
+        runtime.execute("zolt.calculator", "calculate", expression).output
+
+    @com.google.ai.edge.litertlm.Tool(description = "Transform text using the approved offline text tools plugin.")
+    fun transformText(
+        @com.google.ai.edge.litertlm.ToolParam(description = "One of uppercase, lowercase, word_count, reverse.") action: String,
+        @com.google.ai.edge.litertlm.ToolParam(description = "Text to transform.") text: String
+    ): String {
+        if (action !in listOf("uppercase", "lowercase", "word_count", "reverse")) return "Unsupported action."
+        return runtime.execute("zolt.text", action, text).output
+    }
+}
