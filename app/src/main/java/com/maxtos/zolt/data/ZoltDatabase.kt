@@ -132,7 +132,7 @@ interface ChatMessageDao {
     @Query("SELECT * FROM chat_sessions ORDER BY updatedAt DESC")
     suspend fun getSessions(): List<ChatSessionEntity>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun saveSession(session: ChatSessionEntity)
 
     @Insert
