@@ -7,11 +7,13 @@ data class BuilderPlan(val summary: String, val operations: List<BuilderFileOper
 data class ParsedBuilderResponse(val displayText: String, val plan: BuilderPlan)
 
 object BuilderProtocol {
-    private val block = Regex("(?s)<ZOLT_PLAN>\\s*(\\{.*?})\\s*</ZOLT_PLAN>")
-
     fun parse(response: String): ParsedBuilderResponse? {
-        val match = block.find(response) ?: return null
-        val json = runCatching { JSONObject(match.groupValues[1]) }.getOrNull() ?: return null
+        val markerStart = response.indexOf("<ZOLT_PLAN>")
+        if (markerStart < 0) return null
+        val jsonStart = response.indexOf('{', markerStart)
+        val markerEnd = response.indexOf("</ZOLT_PLAN>", markerStart)
+        if (jsonStart < 0 || markerEnd <= jsonStart) return null
+        val json = runCatching { JSONObject(response.substring(jsonStart, markerEnd).trim()) }.getOrNull() ?: return null
         val array = json.optJSONArray("operations") ?: return null
         if (array.length() !in 1..20) return null
         val operations = mutableListOf<BuilderFileOperation>()
@@ -27,9 +29,8 @@ object BuilderProtocol {
             operations += BuilderFileOperation(action, path, content)
         }
         val summary = json.optString("summary", "AI-generated project changes").take(500)
-        return ParsedBuilderResponse(
-            response.removeRange(match.range).trim(),
-            BuilderPlan(summary, operations)
-        )
+        val display = (response.substring(0, markerStart) +
+            response.substring(markerEnd + "</ZOLT_PLAN>".length)).trim()
+        return ParsedBuilderResponse(display, BuilderPlan(summary, operations))
     }
 }
