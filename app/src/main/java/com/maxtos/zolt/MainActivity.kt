@@ -219,7 +219,7 @@ private fun ChatScreen() {
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.fillMaxWidth()) {
-                    FilledTonalButton(onClick = { teamMode = true; showAgentTeams = true }, modifier = Modifier.weight(1f),
+                    FilledTonalButton(onClick = { teamMode = true; showAgentTeams = true }, enabled = !localMode, modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.filledTonalButtonColors(
                             containerColor = if (teamMode) MaterialTheme.colorScheme.primary.copy(alpha = 0.24f) else MaterialTheme.colorScheme.surfaceVariant
                         )) { Text(if (teamMode) "Teams • Configure" else "Agent Teams") }
@@ -241,7 +241,7 @@ private fun ChatScreen() {
                         shape = RoundedCornerShape(15.dp)) { Text("GitHub") }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Switch(checked = localMode, onCheckedChange = { localMode = it }, enabled = localAiEngine.isLoaded())
+                    Switch(checked = localMode, onCheckedChange = { localMode = it; if (it) teamMode = false }, enabled = localAiEngine.isLoaded())
                     Column(Modifier.weight(1f)) {
                         Text(if (localMode) "Offline mode active" else "Online AI mode", style = MaterialTheme.typography.labelLarge)
                         Text(localModelName ?: "No local model loaded",
