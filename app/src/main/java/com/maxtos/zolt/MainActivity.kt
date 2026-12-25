@@ -292,6 +292,7 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
                             error = null
                             draft = ""
                             scope.launch {
+                                if (localAiEngine.isLoaded()) localAiEngine.resetConversation()
                                 database.chatMessageDao().saveSession(ChatSessionEntity(activeChatId, "New chat"))
                                 chatSessions = database.chatMessageDao().getSessions()
                             }
@@ -640,6 +641,7 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
                     activeChatId = java.util.UUID.randomUUID().toString()
                     messages.clear()
                     dao.saveSession(ChatSessionEntity(activeChatId, "New chat"))
+                    if (localAiEngine.isLoaded()) localAiEngine.resetConversation()
                     chatSessions = dao.getSessions()
                 }
             }
@@ -648,7 +650,11 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
     )
     if (showSecurity) SecurityCenterDialog(pluginRuntime, permissionStore) { showSecurity = false }
     if (showLocalAi) LocalAiDialog(localModelStore, localAiEngine, memoryRepository, skillImporter,
-        onDismiss = { showLocalAi = false }, onLoaded = { name -> localModelName = name; localMode = true })
+        onDismiss = { showLocalAi = false }, onLoaded = { name ->
+            localModelName = name
+            localMode = true
+            scope.launch { localAiEngine.resetConversation(messages.toList()) }
+        })
 
     pendingTool?.let { request ->
         AlertDialog(
