@@ -192,7 +192,7 @@ interface AgentTeamDao {
     @Query("SELECT * FROM agent_runs ORDER BY updatedAt DESC LIMIT :limit")
     suspend fun recentRuns(limit: Int = 20): List<AgentRunEntity>
 
-    @Query("SELECT * FROM agent_tasks WHERE runId = :runId ORDER BY rowid ASC")
+    @Query("SELECT * FROM agent_tasks WHERE runId = :runId ORDER BY updatedAt ASC")
     suspend fun tasks(runId: String): List<AgentTaskEntity>
 
     @Query("SELECT * FROM agent_messages WHERE runId = :runId ORDER BY createdAt ASC")
