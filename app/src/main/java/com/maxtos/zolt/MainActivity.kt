@@ -186,7 +186,7 @@ private fun ChatScreen() {
                 messages.add(ChatTurn("user", prompt))
                 sending = true
                 error = null
-                scope.launch {
+                activeTask = scope.launch {
                     try {
                         persistHistory(context, messages.toList())
                         if (!localMode && apiKey.isBlank() && !endpoint.startsWith("http://127.0.0.1") &&
@@ -227,9 +227,12 @@ private fun ChatScreen() {
                         }
                         messages.add(ChatTurn("assistant", answer))
                         persistHistory(context, messages.toList())
+                    } catch (e: CancellationException) {
+                        error = "Agent task cancelled."
                     } catch (e: Exception) {
                         error = e.message ?: "Unable to contact the AI provider."
                     } finally {
+                        activeTask = null
                         sending = false
                         agentStatus = ""
                     }
@@ -256,6 +259,16 @@ private fun ChatScreen() {
     if (showPlugins) PluginsDialog(pluginRuntime, { showPlugins = false })
     if (showLocalAi) LocalAiDialog(localModelStore, localAiEngine, memoryRepository, skillImporter,
         onDismiss = { showLocalAi = false }, onLoaded = { name -> localModelName = name; localMode = true })
+
+    pendingTool?.let { request ->
+        AlertDialog(
+            onDismissRequest = { pendingToolDecision?.complete(false) },
+            title = { Text("Agent tool approval") },
+            text = { Text("Agent: ${request.agentName}\nPlugin: ${request.pluginId}\nAction: ${request.action}\nInput: ${request.input}\n\nAllow this one action? The plugin must also already be enabled in Plugins.") },
+            confirmButton = { Button(onClick = { pendingToolDecision?.complete(true) }) { Text("Approve once") } },
+            dismissButton = { TextButton(onClick = { pendingToolDecision?.complete(false) }) { Text("Deny") } }
+        )
+    }
 }
 
 @Composable
