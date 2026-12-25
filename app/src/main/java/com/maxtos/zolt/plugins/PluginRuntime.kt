@@ -19,7 +19,10 @@ data class BuiltInPlugin(
 data class PluginRunResult(val success: Boolean, val output: String)
 data class PluginAuditEvent(val timestamp: Long, val pluginId: String, val action: String, val outcome: String)
 
-class PluginRuntime(\n    private val preferences: android.content.SharedPreferences,\n    private val permissionStore: PluginPermissionStore? = null\n) {
+class PluginRuntime(
+    private val preferences: android.content.SharedPreferences,
+    private val permissionStore: PluginPermissionStore? = null
+) {
     private val catalog = listOf(
         BuiltInPlugin("zolt.calculator", "Calculator", "Evaluate arithmetic expressions offline.", listOf("calculate"), true),
         BuiltInPlugin("zolt.text", "Text tools", "Count words, change case, and reverse text offline.", listOf("uppercase", "lowercase", "word_count", "reverse"), true)
