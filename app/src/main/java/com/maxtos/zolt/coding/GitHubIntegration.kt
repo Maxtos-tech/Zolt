@@ -1,0 +1,151 @@
+package com.maxtos.zolt.coding
+
+import android.util.Base64
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+
+data class GitHubRepoInfo(
+    val fullName: String,
+    val name: String,
+    val defaultBranch: String,
+    val isPrivate: Boolean
+)
+
+/**
+ * GitHub integration using a user-owned fine-grained token.
+ * Tokens are supplied by SecureStore; this class never persists credentials.
+ */
+class GitHubIntegration(private val token: String) {
+    private val apiRoot = "https://api.github.com"
+
+    private fun request(path: String, method: String = "GET", body: JSONObject? = null): JSONObject {
+        require(token.isNotBlank()) { "Connect a GitHub token first." }
+        val connection = (URL(apiRoot + path).openConnection() as HttpURLConnection).apply {
+            requestMethod = method
+            connectTimeout = 15_000
+            readTimeout = 30_000
+            setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("Authorization", "Bearer $token")
+            setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
+            setRequestProperty("User-Agent", "Zolt-Android")
+            if (body != null) {
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            }
+        }
+        try {
+            if (body != null) connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) {
+                val message = runCatching { JSONObject(response).optString("message") }.getOrNull().orEmpty()
+                throw IllegalStateException("GitHub API ($code): ${message.ifBlank { "Request failed" }}")
+            }
+            return if (response.isBlank()) JSONObject() else JSONObject(response)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun segment(value: String): String =
+        URLEncoder.encode(value, "UTF-8").replace("+", "%20")
+
+    fun accountLogin(): String = request("/user").getString("login")
+
+    fun repositories(): List<GitHubRepoInfo> {
+        val array = request("/user/repos?per_page=50&sort=updated&affiliation=owner%2Ccollaborator%2Corganization")
+            .let { JSONArray(it.toString()) }
+        return (0 until array.length()).mapNotNull { index ->
+            val item = array.optJSONObject(index) ?: return@mapNotNull null
+            val full = item.optString("full_name")
+            if (full.isBlank()) return@mapNotNull null
+            GitHubRepoInfo(full, item.optString("name"), item.optString("default_branch", "main"),
+                item.optBoolean("private"))
+        }
+    }
+
+    /** Imports readable source/config files only; hidden and sensitive paths are skipped. */
+    fun importRepository(fullName: String, branch: String): Map<String, String> {
+        val tree = request("/repos/${segment(fullName.substringBefore('/'))}/${segment(fullName.substringAfter('/'))}/git/trees/${segment(branch)}?recursive=1")
+            .getJSONArray("tree")
+        val selected = mutableListOf<Pair<String, String>>()
+        for (i in 0 until tree.length()) {
+            val item = tree.optJSONObject(i) ?: continue
+            val path = item.optString("path")
+            if (item.optString("type") != "blob" || path.isBlank() || !isImportable(path)) continue
+            if (item.optLong("size", 0L) > 1_048_576L) continue
+            selected += path to item.optString("sha")
+            if (selected.size >= 200) break
+        }
+        val result = linkedMapOf<String, String>()
+        selected.forEach { (path, sha) ->
+            val blob = request("/repos/${segment(fullName.substringBefore('/'))}/${segment(fullName.substringAfter('/'))}/git/blobs/$sha")
+            if (blob.optString("encoding") == "base64") {
+                val bytes = Base64.decode(blob.getString("content").replace("\n", ""), Base64.DEFAULT)
+                if (bytes.size <= 1_048_576 && bytes.none { it == 0.toByte() }) {
+                    result[path] = String(bytes, Charsets.UTF_8)
+                }
+            }
+        }
+        require(result.isNotEmpty()) { "No importable text files were found in this repository." }
+        return result
+    }
+
+    /**
+     * Publishes one atomic Git commit containing the selected local text files.
+     * Existing remote files are replaced; remote files absent locally are left untouched.
+     */
+    fun pushProject(fullName: String, branch: String, files: Map<String, String>): String {
+        require(files.isNotEmpty() && files.size <= 200) { "Push requires 1–200 text files." }
+        files.forEach { (path, content) ->
+            require(isImportable(path)) { "Protected path cannot be pushed: $path" }
+            require(content.toByteArray(Charsets.UTF_8).size <= 1_048_576) { "File exceeds 1 MB: $path" }
+        }
+        val owner = segment(fullName.substringBefore('/'))
+        val repo = segment(fullName.substringAfter('/'))
+        val ref = request("/repos/$owner/$repo/git/ref/heads/${branch.split('/').joinToString("/") { segment(it) }}")
+        val parentSha = ref.getJSONObject("object").getString("sha")
+        val parentCommit = request("/repos/$owner/$repo/git/commits/$parentSha")
+        val baseTree = parentCommit.getJSONObject("tree").getString("sha")
+
+        val treeEntries = JSONArray()
+        files.forEach { (path, content) ->
+            val blobBody = JSONObject()
+                .put("content", Base64.encodeToString(content.toByteArray(Charsets.UTF_8), Base64.NO_WRAP))
+                .put("encoding", "base64")
+            val blob = request("/repos/$owner/$repo/git/blobs", "POST", blobBody)
+            treeEntries.put(JSONObject().put("path", path).put("mode", "100644")
+                .put("type", "blob").put("sha", blob.getString("sha")))
+        }
+        val treeBody = JSONObject().put("base_tree", baseTree).put("tree", treeEntries)
+        val newTree = request("/repos/$owner/$repo/git/trees", "POST", treeBody).getString("sha")
+        val commitBody = JSONObject()
+            .put("message", "Update project from Zolt")
+            .put("tree", newTree)
+            .put("parents", JSONArray().put(parentSha))
+        val commit = request("/repos/$owner/$repo/git/commits", "POST", commitBody)
+        val commitSha = commit.getString("sha")
+        request("/repos/$owner/$repo/git/refs/heads/${branch.split('/').joinToString("/") { segment(it) }}",
+            "PATCH", JSONObject().put("sha", commitSha).put("force", false))
+        return commitSha
+    }
+
+    private fun isImportable(rawPath: String): Boolean {
+        val path = rawPath.replace('\\\\', '/')
+        if (path.startsWith("/") || path.contains(":") || path.split('/').any { it.isBlank() || it == "." || it == ".." }) return false
+        val blocked = setOf(".env", ".env.local", "local.properties", "keystore.properties", "gradle.properties",
+            ".npmrc", ".pypirc", ".netrc", "credentials.json", "secrets.json", "secrets.properties")
+        return path.split('/').none { part ->
+            val p = part.lowercase()
+            p.startsWith(".") && p != ".gitignore" ||
+                p in blocked || p.contains("secret") || p.contains("credential") ||
+                p.contains("password") || p.contains("token") ||
+                p in setOf("id_rsa", "id_ed25519", "known_hosts") ||
+                listOf(".jks", ".keystore", ".p12", ".pfx", ".pem", ".key", ".asc", ".gpg").any { p.endsWith(it) }
+        }
+    }
+}
