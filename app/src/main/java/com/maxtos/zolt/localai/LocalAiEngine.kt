@@ -7,7 +7,6 @@ import com.google.ai.edge.litertlm.Conversation
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
-import com.google.ai.edge.litertlm.SamplerConfig
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collect
@@ -31,41 +30,57 @@ class LocalAiEngine(context: Context) {
             require(model.isFile && model.extension.equals("litertlm", ignoreCase = true)) {
                 "Select a valid .litertlm model file."
             }
-            require(model.length() > 1024 * 1024) { "The model file is empty or incomplete." }
+            require(model.length() > 1024 * 1024) {
+                "The model file is empty or incomplete (" + model.length() + " bytes)."
+            }
+            val canonicalModel = model.canonicalFile
+            require(canonicalModel.canRead()) { "Zolt cannot read the selected model file." }
+            val cache = appContext.cacheDir
+            check(cache.exists() || cache.mkdirs()) { "Could not create the LiteRT-LM cache directory." }
+            check(cache.isDirectory && cache.canWrite()) {
+                "The LiteRT-LM cache directory is not writable: " + cache.absolutePath
+            }
+
             unloadInternal()
 
             var next: Engine? = null
             var initialized = false
             var stage = "engine creation"
             try {
+                // Match Google's documented minimal Android configuration. Keep the
+                // runtime on CPU and avoid optional sampler overrides during startup.
                 next = Engine(
                     EngineConfig(
-                        modelPath = model.absolutePath,
+                        modelPath = canonicalModel.absolutePath,
                         backend = Backend.CPU(),
-                        cacheDir = appContext.cacheDir.absolutePath
+                        cacheDir = cache.absolutePath
                     )
                 )
                 stage = "native engine initialization"
                 next.initialize()
                 initialized = true
 
-                // Keep startup on the standard text-chat path. Optional plugin tool
-                // registration must not prevent a compatible model from loading.
+                // Use the documented conversation path with only the system instruction.
+                // Runtime defaults are safer than adding custom sampler parameters here.
                 stage = "conversation creation"
                 val chat = next.createConversation(
                     ConversationConfig(
-                        systemInstruction = Contents.of(systemInstruction.take(16_000)),
-                        samplerConfig = SamplerConfig(temperature = 0.7, topK = 40, topP = 0.95)
+                        systemInstruction = Contents.of(systemInstruction.take(16_000))
                     )
                 )
                 engine = next
                 conversation = chat
-                loadedModel = model.name
+                loadedModel = canonicalModel.name
             } catch (error: Throwable) {
                 // LiteRT-LM requires that an Engine whose initialize() failed is not closed.
                 if (initialized) runCatching { next?.close() }
+                val detail = generateSequence(error as Throwable?) { it.cause }
+                    .take(6)
+                    .joinToString(" <- ") { cause ->
+                        cause.javaClass.simpleName + ": " + (cause.message ?: "(no message)")
+                    }
                 throw IllegalStateException(
-                    "Local model load failed during $stage: ${error.message ?: error.javaClass.simpleName}",
+                    "Local model load failed during " + stage + ". " + detail,
                     error
                 )
             }
