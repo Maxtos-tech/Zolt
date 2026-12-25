@@ -150,21 +150,42 @@ class GitHubIntegration(private val token: String) {
         val repo = segment(fullName.substringAfter('/'))
         val connection = (URL("$apiRoot/repos/$owner/$repo/actions/jobs/$jobId/logs").openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
-            instanceFollowRedirects = true
+            instanceFollowRedirects = false
             connectTimeout = 15_000
             readTimeout = 45_000
             setRequestProperty("Authorization", "Bearer $token")
             setRequestProperty("Accept", "application/vnd.github+json")
             setRequestProperty("User-Agent", "Zolt-Android")
         }
+        var downloadConnection: HttpURLConnection? = null
         try {
             val code = connection.responseCode
-            if (code !in 200..299) {
-                val error = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
-                throw IllegalStateException("GitHub logs request failed ($code): ${error.take(300)}")
+            val source = when {
+                code in 200..299 -> connection
+                code in 300..399 -> {
+                    val location = connection.getHeaderField("Location")
+                        ?: error("GitHub log download redirect did not include a URL.")
+                    val signedUrl = URL(location)
+                    require(signedUrl.protocol == "https" && !signedUrl.host.isNullOrBlank() && signedUrl.userInfo == null) {
+                        "GitHub returned an unsafe log download URL."
+                    }
+                    (signedUrl.openConnection() as HttpURLConnection).apply {
+                        instanceFollowRedirects = false
+                        connectTimeout = 15_000
+                        readTimeout = 45_000
+                        setRequestProperty("User-Agent", "Zolt-Android")
+                    }.also { downloadConnection = it }
+                }
+                else -> {
+                    val errorBody = connection.errorStream?.use {
+                        readBounded(it, 64 * 1024).toString(Charsets.UTF_8)
+                    }.orEmpty()
+                    throw IllegalStateException("GitHub logs request failed with HTTP " + code + ": " + errorBody.take(300))
+                }
             }
+            require(source.responseCode in 200..299) { "GitHub log download did not return a successful response." }
             val bytes = java.io.ByteArrayOutputStream()
-            connection.inputStream.use { input ->
+            source.inputStream.use { input ->
                 val buffer = ByteArray(8192)
                 var total = 0
                 while (true) {
@@ -205,7 +226,7 @@ class GitHubIntegration(private val token: String) {
                 }
             }
             return output.toString().take(100_000).ifBlank { "No text logs were available for this job." }
-        } finally { connection.disconnect() }
+        } finally { downloadConnection?.disconnect(); connection.disconnect() }
     }
 
     /** Imports readable source/config files only; hidden and sensitive paths are skipped. */
