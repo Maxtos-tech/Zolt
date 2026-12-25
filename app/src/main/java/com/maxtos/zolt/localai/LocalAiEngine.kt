@@ -21,9 +21,9 @@ import kotlinx.coroutines.withContext
 class LocalAiEngine(context: Context) {
     private val appContext = context.applicationContext
     private val mutex = Mutex()
-    private var engine: Engine? = null
-    private var conversation: Conversation? = null
-    private var loadedModel: String? = null
+    @Volatile private var engine: Engine? = null
+    @Volatile private var conversation: Conversation? = null
+    @Volatile private var loadedModel: String? = null
 
     suspend fun load(model: File, systemInstruction: String) = mutex.withLock {
         withContext(Dispatchers.IO) {
