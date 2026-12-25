@@ -3,18 +3,19 @@
 Zolt is a native Android hybrid-AI workspace built with Kotlin and Jetpack Compose. It combines optional on-device AI, online model providers, chat sessions, document retrieval, permission-controlled tools, Agent Teams, a local project workspace, and optional GitHub integration.
 
 > **Current app version:** 0.3.0 (versionCode 3)  
-> **Current verification:** Android unit tests, debug APK build, Dependency Review, CodeQL, and security unit tests passed on commit `d444a85` in the `review-fixes` branch.  
-> **Release status:** This is a debug/testing build. It has not yet been installed and validated on a physical Android device, and the review-fixes pull request has not been merged.
+> **Latest source update:** `799c503271b77356b3d058ada664461f59aad220` adds phase-specific local-model loader diagnostics and a copyable full stack trace.  
+> **Verification:** Unit tests passed for this commit; the Android APK build and other checks were still running when this README was updated. The previously successful APK belongs to an earlier commit and does not contain this diagnostic update.  
+> **Release status:** This remains a debug/testing build. It has not yet been installed and validated on a physical Android device, and the review-fixes pull request has not been merged.
 
 ## Download the latest verified testing APK
 
 The latest verified APK is available as a GitHub Actions artifact:
 
-1. Open [Android APK workflow run for commit d444a85](https://github.com/Maxtos-tech/Zolt/actions/runs/51797004248).
+1. Open the [latest Android APK workflow](https://github.com/Maxtos-tech/Zolt/actions/runs/51808213423) for the loader-diagnostics update. Wait for it to complete successfully before downloading its artifact.
 2. Scroll to **Artifacts**.
 3. Download **zolt-debug-apk** and extract the APK from the downloaded ZIP.
 
-[Open the latest APK workflow](https://github.com/Maxtos-tech/Zolt/actions/runs/51797004248) · [Open successful security checks](https://github.com/Maxtos-tech/Zolt/actions/runs/51797004217)
+[Open the latest APK workflow](https://github.com/Maxtos-tech/Zolt/actions/runs/51808213423) · [Open all repository Actions runs](https://github.com/Maxtos-tech/Zolt/actions)
 
 The artifact is a debug APK, not a production-signed release. The automatic **latest** release publishing job was skipped for this pull-request build; therefore, do not rely on a `/releases/tag/latest` download link for this version. Android may ask you to allow installation from the browser or file manager.
 
@@ -54,7 +55,9 @@ A compact starting model is [Gemma 3 1B IT (LiteRT-LM)](https://huggingface.co/l
 
 **Format limitation:** this runtime supports LiteRT-LM `.litertlm` models. GGUF/llama.cpp support is not included.
 
-Local tool calling is model-dependent. Zolt registers its built-in calculator and text tools with the local runtime, but a model must support the required function/tool-calling format and the plugin must be enabled and approved. Do not assume every local model, including Gemma 3 1B, supports these tool calls.
+Local tool calling is model-dependent. Zolt registers its built-in calculator and text tools with the local runtime, but a model must support the required function/tool-calling format and the plugin must be enabled and approved. Do not assume every local model, including Gemma 3 1B, supports these tool calls.  
+
+**Loader diagnostics:** When model loading fails, the Local AI dialog reports the failing stage (file validation, cache preparation, previous-model cleanup, LiteRT-LM engine construction, native initialization, or conversation/tool setup), the exception and cause chain, model path/size/readability, Android API, CPU ABI, and backend. The complete Kotlin stack trace is selectable and can be copied with **Copy full diagnostic report**. This helps isolate the failure; it does not guarantee every model is compatible.
 
 ### Skills
 
@@ -131,14 +134,16 @@ See [SECURITY.md](SECURITY.md) for reporting guidance and security policy.
 
 ## Verification status and known limitations
 
-**Passed on commit `d444a85e113dd22789011511b25709ded1cb0382`:**
+**Previously passed on commit `d444a85e113dd22789011511b25709ded1cb0382`:**
 - Android unit tests
 - Debug APK build and artifact upload
 - Dependency Review
 - CodeQL analysis
 - Security workflow unit tests
 
-The successful runs are [Android APK run #51797004248](https://github.com/Maxtos-tech/Zolt/actions/runs/51797004248) and [Security run #51797004217](https://github.com/Maxtos-tech/Zolt/actions/runs/51797004217).
+Those earlier results are [Android APK run #51797004248](https://github.com/Maxtos-tech/Zolt/actions/runs/51797004248) and [Security run #51797004217](https://github.com/Maxtos-tech/Zolt/actions/runs/51797004217). They predate the loader-diagnostics update.
+
+**Latest loader-diagnostics commit:** `799c503271b77356b3d058ada664461f59aad220`. Its unit-test check passed; the APK build and remaining checks were in progress at the time of this README update. Follow [workflow run #51808213423](https://github.com/Maxtos-tech/Zolt/actions/runs/51808213423) for the new APK artifact and final result.
 
 **Still required or not yet certified:**
 - Install and test the APK on physical Android devices, including the target 6 GB RAM device.
