@@ -51,17 +51,26 @@ object AgentTeamEngine {
         val profilesByName = workflow.associate { step ->
             step.name to (profiles.firstOrNull { it.agentName == step.name } ?: AgentProfile(step.name, endpoint, model))
         }
-        val delegated = try {
-            val manager = profilesByName.getValue("Planner")
-            val raw = AiApiClient.send(manager.endpoint, manager.model, apiKey, listOf(
-                ChatTurn("system", "You are Zolt's delegation manager. Return JSON only."),
-                ChatTurn("user", managerPrompt(task))
-            ))
-            parseDelegation(raw).also { audit(dao, runId, event = "delegation_parsed", detail = "Accepted ${it.size} manager assignments.") }
-        } catch (e: CancellationException) { throw e }
-        catch (e: Exception) {
-            audit(dao, runId, event = "delegation_fallback", detail = (e.message ?: "Invalid manager response").take(300))
-            emptyMap()
+        val manager = profilesByName.getValue("Planner")
+        var delegatedResult: Map<String, String>? = null
+        var managerError = ""
+        for (managerAttempt in 1..2) {
+            try {
+                val raw = AiApiClient.send(manager.endpoint, manager.model, apiKey, listOf(
+                    ChatTurn("system", "You are Zolt's delegation manager. Return JSON only."),
+                    ChatTurn("user", managerPrompt(task) + if (managerAttempt > 1) "\\nYour previous response was malformed. Return the exact JSON schema only." else "")
+                ))
+                delegatedResult = parseDelegation(raw)
+                audit(dao, runId, event = "delegation_parsed", detail = "Accepted ${delegatedResult!!.size} assignments on attempt $managerAttempt.")
+                break
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                managerError = (e.message ?: "Invalid manager response").take(300)
+                audit(dao, runId, event = "delegation_attempt_failed", detail = "Attempt $managerAttempt: $managerError")
+            }
+        }
+        val delegated = delegatedResult ?: emptyMap<String, String>().also {
+            audit(dao, runId, event = "delegation_fallback", detail = "Using deterministic role assignments after manager retry: $managerError")
         }
         val rows = workflow.map { step ->
             val profile = profilesByName.getValue(step.name)
