@@ -53,24 +53,38 @@ fun LocalAiDialog(
             }) { Text("Get a recommended 1B model") }
             Button(onClick = { picker.launch(arrayOf("*/*")) }, enabled = !busy,
                 modifier = Modifier.fillMaxWidth()) { Text("Import local model") }
-            Text("Models stored privately (" + models.size + ")", fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-            models.forEach { file ->
-                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    RadioButton(selected = selected == file.absolutePath, onClick = { selected = file.absolutePath })
-                    Column(Modifier.weight(1f)) {
-                        Text(file.name, style = MaterialTheme.typography.bodySmall)
-                        Text((file.length() / (1024 * 1024)).toString() + " MB",
-                            style = MaterialTheme.typography.labelSmall)
+            Text("LOCAL MODEL LIBRARY", style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            Text("Models stored privately (${models.size})", style = MaterialTheme.typography.titleSmall)
+            if (models.isEmpty()) {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("No local models yet", style = MaterialTheme.typography.titleSmall)
+                        Text("Import a compatible LiteRT-LM model. Compact models are recommended for phones with 6 GB RAM.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    TextButton(onClick = {
-                        scope.launch {
-                            if (engine.modelName() == file.name) engine.unload()
-                            store.deleteModel(file)
-                            models = store.models()
-                            if (selected == file.absolutePath) selected = null
-                            status = "Model deleted."
+                }
+            }
+            models.forEach { file ->
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                    Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        RadioButton(selected = selected == file.absolutePath, onClick = { selected = file.absolutePath })
+                        Column(Modifier.weight(1f)) {
+                            Text(file.name, style = MaterialTheme.typography.bodyMedium)
+                            Text((file.length() / (1024 * 1024)).toString() + " MB",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                    }) { Text("Delete") }
+                        TextButton(onClick = {
+                            scope.launch {
+                                if (engine.modelName() == file.name) engine.unload()
+                                store.deleteModel(file)
+                                models = store.models()
+                                if (selected == file.absolutePath) selected = null
+                                status = "Model deleted."
+                            }
+                        }) { Text("Delete") }
+                    }
                 }
             }
             Button(enabled = !busy && selected != null, onClick = {
