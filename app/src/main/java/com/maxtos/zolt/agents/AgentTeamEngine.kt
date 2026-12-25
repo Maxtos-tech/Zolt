@@ -147,7 +147,7 @@ object AgentTeamEngine {
         } catch (e: CancellationException) {
             dao.updateRunStatus(runId, "cancelled")
             dao.expirePendingApprovals(runId)
-            dao.tasks(runId).filter { it.status in listOf("queued", "running", "retrying") }.forEach { row ->
+            dao.tasks(runId).filter { it.status in listOf("queued", "running", "retrying", "awaiting_approval") }.forEach { row ->
                 dao.updateTask(row.taskId, "cancelled", row.progress, row.output, "Run cancelled.", row.attempt)
             }
             audit(dao, runId, event = "run_cancelled", detail = "Cancellation requested.")
