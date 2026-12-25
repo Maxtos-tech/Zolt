@@ -42,7 +42,7 @@ fun GitHubDialog(store: SecureStore, workspace: ProjectWorkspace, onDismiss: () 
                 Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(9.dp)
             ) {
-                Text("Connect your own GitHub account with a fine-grained token. Contents: Read imports projects; Contents: Read and write imports and pushes. To run repository workflows, also grant Actions: Read and write.",
+                Text("Connect your own GitHub account with a fine-grained token. Grant only the repository access you need: Contents: Read for imports; Contents: Read and write for pushes; Actions: Read and write only if you run workflows. Prefer an expiry date and selected repositories.",
                     style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(
                     value = token, onValueChange = { token = it },
@@ -73,7 +73,7 @@ fun GitHubDialog(store: SecureStore, workspace: ProjectWorkspace, onDismiss: () 
                     OutlinedButton(enabled = token.isNotBlank() && !busy, onClick = {
                         token = ""; login = ""; repositories = emptyList(); selected = null
                         store.saveGitHubToken("")
-                        status = "GitHub token removed from this device."
+                        status = "Local GitHub token copy removed. Also revoke the fine-grained token in GitHub Settings → Developer settings → Personal access tokens to invalidate it remotely."
                     }) { Text("Disconnect") }
                 }
                 if (login.isNotBlank()) {
