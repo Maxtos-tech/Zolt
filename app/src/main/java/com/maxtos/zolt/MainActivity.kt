@@ -661,6 +661,9 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
             localModelName = name
             localMode = true
             scope.launch { localAiEngine.resetConversation(messages.toList()) }
+        }, onUnloaded = {
+            localMode = false
+            localModelName = null
         })
 
     pendingTool?.let { request ->
