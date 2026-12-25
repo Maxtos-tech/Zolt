@@ -994,8 +994,11 @@ private suspend fun appendChatTurn(
     val title = if (existing == null || existing.title == "New chat" || existing.title == "Previous chat") {
         if (role == "user") content.take(48).ifBlank { "New chat" } else existing?.title ?: "New chat"
     } else existing.title
-    dao.saveSession(existing?.copy(title = title, updatedAt = now)
-        ?: ChatSessionEntity(conversationId, title, now, now))
+    if (existing == null) {
+        dao.saveSession(ChatSessionEntity(conversationId, title, now, now))
+    } else {
+        dao.updateSession(conversationId, title, now)
+    }
     dao.insert(ChatMessageEntity(role = role, content = content, conversationId = conversationId))
 }
 
