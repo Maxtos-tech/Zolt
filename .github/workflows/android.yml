@@ -35,6 +35,9 @@ jobs:
       - name: Install Gradle 8.13
         run: |
           curl --fail --location --silent --show-error https://services.gradle.org/distributions/gradle-8.13-bin.zip --output "$RUNNER_TEMP/gradle-8.13-bin.zip"
+          curl --fail --location --silent --show-error https://services.gradle.org/distributions/gradle-8.13-bin.zip.sha256 --output "$RUNNER_TEMP/gradle-8.13-bin.zip.sha256"
+          expected="$(tr -d '[:space:]' < "$RUNNER_TEMP/gradle-8.13-bin.zip.sha256")"
+          echo "$expected  $RUNNER_TEMP/gradle-8.13-bin.zip" | sha256sum --check
           unzip -q "$RUNNER_TEMP/gradle-8.13-bin.zip" -d "$RUNNER_TEMP"
           "$RUNNER_TEMP/gradle-8.13/bin/gradle" --version
 
