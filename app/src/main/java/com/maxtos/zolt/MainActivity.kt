@@ -350,9 +350,22 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
             }
         }
 
-        error?.let {
-            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-            TextButton(onClick = { error = null }) { Text("Dismiss") }
+        error?.let { message ->
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+            ) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Something needs attention", style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onErrorContainer)
+                        Text(message, style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer)
+                    }
+                    TextButton(onClick = { error = null }) { Text("Dismiss") }
+                }
+            }
         }
 
         Row(Modifier.fillMaxWidth().padding(top = 8.dp)
