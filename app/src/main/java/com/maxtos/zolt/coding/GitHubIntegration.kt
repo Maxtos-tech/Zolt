@@ -212,7 +212,7 @@ class GitHubIntegration(private val token: String) {
         files.forEach { (path, content) ->
             require(isImportable(path)) { "Protected path cannot be pushed: $path" }
             require(content.toByteArray(Charsets.UTF_8).size <= 1_048_576) { "File exceeds 1 MB: $path" }
-            require(!content.contains('\\u0000')) { "Binary files are not supported: $path" }
+            require(content.none { it.code == 0 }) { "Binary files are not supported: $path" }
         }
         val owner = segment(fullName.substringBefore('/'))
         val repo = segment(fullName.substringAfter('/'))
