@@ -91,7 +91,7 @@ object AiApiClient {
                     }
                 })
                 val systemText = recent.filter { it.role == "system" }
-                    .joinToString("\\n\\n") { it.content }.take(MAX_REQUEST_CHARS)
+                    .joinToString("\n\n") { it.content }.take(MAX_REQUEST_CHARS)
                     .takeIf { it.isNotBlank() }
                 if (!systemText.isNullOrBlank()) {
                     put("systemInstruction", JSONObject().put("parts",
