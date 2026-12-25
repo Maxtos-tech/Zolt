@@ -15,6 +15,8 @@ data class ChatTurn(val role: String, val content: String)
 enum class AiProvider { OPENAI_COMPATIBLE, ANTHROPIC, GEMINI }
 
 object AiApiClient {
+    private const val MAX_REQUEST_CHARS = 80_000
+
     suspend fun send(
         endpoint: String,
         model: String,
@@ -49,7 +51,18 @@ object AiApiClient {
             "Use a valid HTTPS endpoint. HTTP is permitted only for exact local development hosts."
         }
 
-        val recent = history.takeLast(24)
+        val systemTurns = history.filter { it.role == "system" }.takeLast(8)
+            .map { it.copy(content = it.content.take(8_000)) }
+        var remainingChars = MAX_REQUEST_CHARS - systemTurns.sumOf { it.content.length }
+        val conversationTurns = history.filter { it.role != "system" }.takeLast(16)
+            .asReversed().mapNotNull { turn ->
+                if (remainingChars <= 0) null else {
+                    val bounded = turn.copy(content = turn.content.take(remainingChars))
+                    remainingChars -= bounded.content.length
+                    bounded
+                }
+            }.asReversed()
+        val recent = systemTurns + conversationTurns
         val body = when (provider) {
             AiProvider.OPENAI_COMPATIBLE -> JSONObject().apply {
                 put("model", model)
@@ -77,7 +90,9 @@ object AiApiClient {
                             .put("parts", JSONArray().put(JSONObject().put("text", turn.content))))
                     }
                 })
-                val systemText = recent.firstOrNull { it.role == "system" }?.content
+                val systemText = recent.filter { it.role == "system" }
+                    .joinToString("\\n\\n") { it.content }.take(MAX_REQUEST_CHARS)
+                    .takeIf { it.isNotBlank() }
                 if (!systemText.isNullOrBlank()) {
                     put("systemInstruction", JSONObject().put("parts",
                         JSONArray().put(JSONObject().put("text", systemText))))
