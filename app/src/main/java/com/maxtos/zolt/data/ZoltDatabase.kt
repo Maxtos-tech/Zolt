@@ -49,6 +49,70 @@ data class DocumentChunkEntity(
     val content: String
 )
 
+
+@Entity(tableName = "agent_runs")
+data class AgentRunEntity(
+    @PrimaryKey val runId: String,
+    val task: String,
+    val status: String = "queued",
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "agent_tasks")
+data class AgentTaskEntity(
+    @PrimaryKey val taskId: String,
+    val runId: String,
+    val agentName: String,
+    val assignment: String,
+    val dependenciesJson: String = "[]",
+    val status: String = "queued",
+    val progress: Int = 0,
+    val attempt: Int = 0,
+    val maxRetries: Int = 2,
+    val endpoint: String = "",
+    val model: String = "",
+    val enabledToolsJson: String = "[]",
+    val output: String = "",
+    val lastError: String = "",
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "agent_messages")
+data class AgentMessageEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val runId: String,
+    val fromAgent: String,
+    val toAgent: String,
+    val content: String,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "agent_approvals")
+data class AgentApprovalEntity(
+    @PrimaryKey val approvalId: String,
+    val runId: String,
+    val taskId: String,
+    val agentName: String,
+    val pluginId: String,
+    val action: String,
+    val input: String,
+    val status: String = "pending",
+    val createdAt: Long = System.currentTimeMillis(),
+    val resolvedAt: Long = 0L
+)
+
+@Entity(tableName = "agent_audit")
+data class AgentAuditEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val runId: String,
+    val taskId: String = "",
+    val agentName: String = "",
+    val event: String,
+    val detail: String = "",
+    val createdAt: Long = System.currentTimeMillis()
+)
+
 @Dao
 interface ChatMessageDao {
     @Query("SELECT * FROM chat_messages ORDER BY id ASC")
@@ -103,15 +167,66 @@ interface DocumentDao {
     suspend fun chunkCount(documentId: String): Int
 }
 
+
+@Dao
+interface AgentTeamDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveRun(run: AgentRunEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveTasks(tasks: List<AgentTaskEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveTask(task: AgentTaskEntity)
+
+    @Insert
+    suspend fun addMessage(message: AgentMessageEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveApproval(approval: AgentApprovalEntity)
+
+    @Insert
+    suspend fun addAudit(event: AgentAuditEntity)
+
+    @Query("SELECT * FROM agent_runs ORDER BY updatedAt DESC LIMIT :limit")
+    suspend fun recentRuns(limit: Int = 20): List<AgentRunEntity>
+
+    @Query("SELECT * FROM agent_tasks WHERE runId = :runId ORDER BY rowid ASC")
+    suspend fun tasks(runId: String): List<AgentTaskEntity>
+
+    @Query("SELECT * FROM agent_messages WHERE runId = :runId ORDER BY createdAt ASC")
+    suspend fun messages(runId: String): List<AgentMessageEntity>
+
+    @Query("SELECT * FROM agent_approvals WHERE runId = :runId ORDER BY createdAt ASC")
+    suspend fun approvals(runId: String): List<AgentApprovalEntity>
+
+    @Query("SELECT * FROM agent_approvals WHERE status = 'pending' ORDER BY createdAt ASC")
+    suspend fun pendingApprovals(): List<AgentApprovalEntity>
+
+    @Query("SELECT * FROM agent_audit WHERE runId = :runId ORDER BY createdAt DESC LIMIT :limit")
+    suspend fun audit(runId: String, limit: Int = 300): List<AgentAuditEntity>
+
+    @Query("UPDATE agent_tasks SET status = :status, progress = :progress, output = :output, lastError = :error, attempt = :attempt, updatedAt = :now WHERE taskId = :taskId")
+    suspend fun updateTask(taskId: String, status: String, progress: Int, output: String, error: String, attempt: Int, now: Long = System.currentTimeMillis())
+
+    @Query("UPDATE agent_approvals SET status = :status, resolvedAt = :now WHERE approvalId = :approvalId")
+    suspend fun resolveApproval(approvalId: String, status: String, now: Long = System.currentTimeMillis())
+
+    @Query("UPDATE agent_runs SET status = :status, updatedAt = :now WHERE runId = :runId")
+    suspend fun updateRunStatus(runId: String, status: String, now: Long = System.currentTimeMillis())
+}
+
 @Database(
-    entities = [ChatMessageEntity::class, MemoryEntity::class, DocumentEntity::class, DocumentChunkEntity::class],
-    version = 3,
+    entities = [ChatMessageEntity::class, MemoryEntity::class, DocumentEntity::class, DocumentChunkEntity::class,
+        AgentRunEntity::class, AgentTaskEntity::class, AgentMessageEntity::class, AgentApprovalEntity::class, AgentAuditEntity::class],
+    version = 4,
     exportSchema = false
 )
 abstract class ZoltDatabase : RoomDatabase() {
     abstract fun chatMessageDao(): ChatMessageDao
     abstract fun memoryDao(): MemoryDao
     abstract fun documentDao(): DocumentDao
+    abstract fun agentTeamDao(): AgentTeamDao
 
     companion object {
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -128,6 +243,20 @@ abstract class ZoltDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS agent_runs (runId TEXT NOT NULL PRIMARY KEY, task TEXT NOT NULL, status TEXT NOT NULL, createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS agent_tasks (taskId TEXT NOT NULL PRIMARY KEY, runId TEXT NOT NULL, agentName TEXT NOT NULL, assignment TEXT NOT NULL, dependenciesJson TEXT NOT NULL, status TEXT NOT NULL, progress INTEGER NOT NULL, attempt INTEGER NOT NULL, maxRetries INTEGER NOT NULL, endpoint TEXT NOT NULL, model TEXT NOT NULL, enabledToolsJson TEXT NOT NULL, output TEXT NOT NULL, lastError TEXT NOT NULL, updatedAt INTEGER NOT NULL)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS agent_messages (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, runId TEXT NOT NULL, fromAgent TEXT NOT NULL, toAgent TEXT NOT NULL, content TEXT NOT NULL, createdAt INTEGER NOT NULL)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS agent_approvals (approvalId TEXT NOT NULL PRIMARY KEY, runId TEXT NOT NULL, taskId TEXT NOT NULL, agentName TEXT NOT NULL, pluginId TEXT NOT NULL, action TEXT NOT NULL, input TEXT NOT NULL, status TEXT NOT NULL, createdAt INTEGER NOT NULL, resolvedAt INTEGER NOT NULL)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS agent_audit (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, runId TEXT NOT NULL, taskId TEXT NOT NULL, agentName TEXT NOT NULL, event TEXT NOT NULL, detail TEXT NOT NULL, createdAt INTEGER NOT NULL)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_agent_tasks_runId ON agent_tasks(runId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_agent_messages_runId ON agent_messages(runId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_agent_approvals_runId ON agent_approvals(runId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_agent_audit_runId ON agent_audit(runId)")
+            }
+        }
+
         @Volatile private var INSTANCE: ZoltDatabase? = null
 
         fun getInstance(context: Context): ZoltDatabase =
@@ -136,7 +265,7 @@ abstract class ZoltDatabase : RoomDatabase() {
                     context.applicationContext,
                     ZoltDatabase::class.java,
                     "zolt.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { INSTANCE = it }
             }
     }
 }
