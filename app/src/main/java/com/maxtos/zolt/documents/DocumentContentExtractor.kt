@@ -5,6 +5,7 @@ import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.text.PDFTextStripper
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.zip.ZipInputStream
 import javax.xml.stream.XMLInputFactory
@@ -48,7 +49,17 @@ object DocumentContentExtractor {
             while (true) {
                 val entry = stream.nextEntry ?: break
                 if (entry.name == "word/document.xml") {
-                    documentXml = stream.readBytes()
+                    val output = ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    var total = 0
+                    while (true) {
+                        val count = stream.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        require(total <= 10 * 1024 * 1024) { "DOCX document XML exceeds the 10 MB extraction limit." }
+                        output.write(buffer, 0, count)
+                    }
+                    documentXml = output.toByteArray()
                     break
                 }
             }
