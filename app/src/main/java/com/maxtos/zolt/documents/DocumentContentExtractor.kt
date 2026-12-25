@@ -34,7 +34,25 @@ object DocumentContentExtractor {
             file.writeBytes(bytes)
             PDDocument.load(file).use { document ->
                 require(!document.isEncrypted) { "Password-protected PDFs are not supported." }
-                PDFTextStripper().getText(document)
+                require(document.numberOfPages in 1..MAX_PDF_PAGES) {
+                    "PDF exceeds the $MAX_PDF_PAGES page extraction limit."
+                }
+                val output = StringBuilder()
+                val boundedWriter = object : java.io.Writer() {
+                    override fun write(chars: CharArray, offset: Int, length: Int) {
+                        require(output.length + length <= MAX_PDF_TEXT_CHARS) {
+                            "PDF extracted text exceeds the safe document limit."
+                        }
+                        output.append(chars, offset, length)
+                    }
+                    override fun flush() = Unit
+                    override fun close() = Unit
+                }
+                PDFTextStripper().apply {
+                    startPage = 1
+                    endPage = document.numberOfPages
+                }.writeText(document, boundedWriter)
+                output.toString()
             }
         } finally {
             file.delete()
@@ -95,6 +113,8 @@ object DocumentContentExtractor {
         return result.toString()
     }
 
+    private const val MAX_PDF_PAGES = 500
+    private const val MAX_PDF_TEXT_CHARS = 1_000_000
     private const val MAX_DOCX_ENTRIES = 1000
     private const val MAX_DOCX_EXPANDED_BYTES = 50L * 1024 * 1024
     private const val MAX_DOCX_XML_BYTES = 10L * 1024 * 1024
