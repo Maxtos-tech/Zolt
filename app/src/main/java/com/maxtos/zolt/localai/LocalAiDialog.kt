@@ -50,6 +50,7 @@ fun LocalAiDialog(
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Offline local AI") }, text = {
         Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Import a .litertlm model file. Once loaded, chat runs on this phone without internet or an API key. CPU mode is selected for safer memory use.")
+            Text("Approved built-in tools are available only when the selected model supports function calling and the plugin is approved in Plugins. Normal local chat works without tool support.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             TextButton(onClick = {
                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://huggingface.co/litert-community/Gemma3-1B-IT")))
             }) { Text("Get a recommended 1B model") }
