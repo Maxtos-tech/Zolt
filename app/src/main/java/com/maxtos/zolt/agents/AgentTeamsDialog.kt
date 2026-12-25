@@ -26,6 +26,7 @@ fun AgentTeamsDialog(
     val scope = rememberCoroutineScope()
     var runs by remember { mutableStateOf<List<AgentRunEntity>>(emptyList()) }
     var selectedRunId by remember { mutableStateOf<String?>(null) }
+    var latestSeenRunId by remember { mutableStateOf<String?>(null) }
     var tasks by remember { mutableStateOf<List<AgentTaskEntity>>(emptyList()) }
     var approvals by remember { mutableStateOf<List<AgentApprovalEntity>>(emptyList()) }
     var messages by remember { mutableStateOf<List<AgentMessageEntity>>(emptyList()) }
@@ -36,7 +37,13 @@ fun AgentTeamsDialog(
     LaunchedEffect(Unit) {
         while (true) {
             runs = dao.recentRuns()
-            if (selectedRunId == null) selectedRunId = runs.firstOrNull()?.runId
+            val newestRunId = runs.firstOrNull()?.runId
+            if (newestRunId != null && newestRunId != latestSeenRunId) {
+                latestSeenRunId = newestRunId
+                selectedRunId = newestRunId
+            } else if (selectedRunId == null) {
+                selectedRunId = newestRunId
+            }
             val id = selectedRunId
             if (id != null) {
                 tasks = dao.tasks(id)
