@@ -216,6 +216,12 @@ interface AgentTeamDao {
     @Query("UPDATE agent_approvals SET status = :status, resolvedAt = :now WHERE approvalId = :approvalId")
     suspend fun resolveApproval(approvalId: String, status: String, now: Long = System.currentTimeMillis())
 
+    @Query("UPDATE agent_approvals SET status = 'expired', resolvedAt = :now WHERE status = 'pending' AND runId = :runId")
+    suspend fun expirePendingApprovals(runId: String, now: Long = System.currentTimeMillis())
+
+    @Query("UPDATE agent_approvals SET status = 'expired', resolvedAt = :now WHERE status = 'pending' AND runId IN (SELECT runId FROM agent_runs WHERE status = 'interrupted')")
+    suspend fun expireInterruptedApprovals(now: Long = System.currentTimeMillis())
+
     @Query("UPDATE agent_runs SET status = 'interrupted', updatedAt = :now WHERE status IN ('planning', 'running', 'paused')")
     suspend fun markInterruptedRuns(now: Long = System.currentTimeMillis())
 
