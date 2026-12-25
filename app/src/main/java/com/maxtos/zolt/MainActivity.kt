@@ -170,7 +170,7 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
     }
 
     var draft by rememberSaveable { mutableStateOf("") }
-    var chatSkills by remember { mutableStateOf(skillImporter.listImportedSkills().filter { skillImporter.isReviewed(it.fileName) }) }
+    var chatSkills by remember { mutableStateOf(skillImporter.listImportedSkills().filter { skillImporter.isReviewed(it.fileName) }.sortedBy { it.name.lowercase() }) }
     var selectedChatSkill by remember { mutableStateOf<ImportedSkill?>(null) }
     val slashToken = draft.takeLastWhile { !it.isWhitespace() }
     val slashQuery = if (slashToken.startsWith("/") && !slashToken.drop(1).contains('/')) slashToken.drop(1) else null
@@ -538,7 +538,7 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
                         val selectedSkillContext = selectedSkillForRequest?.let { skill ->
                             withContext(Dispatchers.IO) { skillImporter.skillContextPreview(skill.fileName, maxChars = 7_000) }
                         }.orEmpty()
-                        val skillContext = listOf(enabledSkillContext, selectedSkillContext)
+                        val skillContext = listOf(selectedSkillContext, enabledSkillContext)
                             .filter { it.isNotBlank() }.distinct().joinToString("\n\n").take(7_000)
                         val documentContext = documentRepository.relevantContext(prompt)
                         val builderContext = if (softwareBuilderMode) withContext(Dispatchers.IO) { projectWorkspace.builderContext() } else ""
