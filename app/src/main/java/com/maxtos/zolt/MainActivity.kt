@@ -100,7 +100,7 @@ private fun ChatScreen() {
                         if (cursor.moveToFirst() && index >= 0) cursor.getString(index) else "imported-file"
                     } ?: "imported-file"
                     val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
-                    documentRepository.import(uri, name, mime)
+                    documentRepository.importDocument(uri, name, mime)
                 } catch (e: Exception) {
                     error = e.message ?: "Document import failed."
                 }
@@ -232,6 +232,9 @@ private fun ChatScreen() {
                     } catch (e: Exception) {
                         error = e.message ?: "Unable to contact the AI provider."
                     } finally {
+                        pendingToolDecision?.complete(false)
+                        pendingToolDecision = null
+                        pendingTool = null
                         activeTask = null
                         sending = false
                         agentStatus = ""
