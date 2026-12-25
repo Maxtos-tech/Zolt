@@ -32,7 +32,7 @@ fun LocalAiDialog(
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
     var models by remember { mutableStateOf(store.models()) }
-    var selected by remember { mutableStateOf<String?>(null) }
+    var selected by remember { mutableStateOf(store.defaultModel()?.absolutePath) }
     var status by remember { mutableStateOf("") }
     var diagnosticReport by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -54,7 +54,7 @@ fun LocalAiDialog(
     }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Offline local AI") }, text = {
         Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Import a .litertlm model file. Once loaded, chat runs on this phone without internet or an API key. CPU mode is selected for safer memory use.")
+            Text("Keep multiple compatible local models installed, choose a default, and switch models whenever you need. Loading a different model unloads the current one first to protect memory. Offline chat runs on this phone without an API key.")
             Text("Approved built-in tools are available only when the selected model supports function calling and the plugin is approved in Plugins. Normal local chat works without tool support.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             TextButton(onClick = {
                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://huggingface.co/litert-community/Gemma3-1B-IT")))
@@ -63,7 +63,9 @@ fun LocalAiDialog(
                 modifier = Modifier.fillMaxWidth()) { Text("Import local model") }
             Text("LOCAL MODEL LIBRARY", style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.primary, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-            Text("Models stored privately (${models.size})", style = MaterialTheme.typography.titleSmall)
+            Text("INSTALLED MODELS (${models.size})", style = MaterialTheme.typography.titleSmall)
+            Text("The default model is remembered between app launches but is not loaded automatically. Only one model is loaded at a time.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (models.isEmpty()) {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -82,6 +84,15 @@ fun LocalAiDialog(
                             Text((file.length() / (1024 * 1024)).toString() + " MB",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (store.isDefaultModel(file)) {
+                                Text("DEFAULT MODEL", style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                            }
+                            if (engine.modelName() == file.name) {
+                                Text("LOADED", style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary)
+                            }
                         }
                         TextButton(onClick = {
                             scope.launch {
@@ -99,6 +110,17 @@ fun LocalAiDialog(
                     }
                 }
             }
+            OutlinedButton(
+                enabled = !busy && selected != null &&
+                    models.any { it.absolutePath == selected } &&
+                    models.firstOrNull { it.absolutePath == selected }?.let { !store.isDefaultModel(it) } == true,
+                onClick = {
+                    val file = models.firstOrNull { it.absolutePath == selected } ?: return@OutlinedButton
+                    store.setDefaultModel(file)
+                    status = file.name + " is now the default local model."
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Set selected model as default") }
             Button(enabled = !busy && selected != null, onClick = {
                 val file = models.firstOrNull { it.absolutePath == selected } ?: return@Button
                 busy = true
@@ -174,7 +196,7 @@ fun LocalAiDialog(
                     }
                 }
             }
-            Text("For a 6 GB RAM phone, choose a compact 1B-class model. The model must be installed before offline use.",
+            Text("Switching: select another installed model and tap Load selected model. Zolt closes the previous model before initializing the new one. This build currently imports LiteRT-LM .litertlm files; GGUF and vision-model runtimes are not enabled yet.",
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }, confirmButton = {

@@ -6,6 +6,28 @@ import java.io.File
 
 class LocalModelStore(private val context: Context) {
     private val directory = File(context.filesDir, "local-models").apply { mkdirs() }
+    private val preferences = context.getSharedPreferences("zolt_local_models", Context.MODE_PRIVATE)
+
+    /** The default is a preference only; it is never loaded automatically at app startup. */
+    fun defaultModel(): File? {
+        val name = preferences.getString(KEY_DEFAULT_MODEL, null) ?: return null
+        return models().firstOrNull { it.name == name }
+    }
+
+    fun setDefaultModel(file: File?) {
+        if (file == null) {
+            preferences.edit().remove(KEY_DEFAULT_MODEL).apply()
+            return
+        }
+        val canonical = file.canonicalFile
+        require(canonical.parentFile == directory.canonicalFile && canonical.isFile &&
+            canonical.extension.equals("litertlm", ignoreCase = true)) {
+            "Choose an installed, supported local model."
+        }
+        preferences.edit().putString(KEY_DEFAULT_MODEL, canonical.name).apply()
+    }
+
+    fun isDefaultModel(file: File): Boolean = defaultModel()?.name == file.name
 
     fun models(): List<File> = directory.listFiles()
         ?.filter { it.isFile && it.extension.equals("litertlm", ignoreCase = true) }
@@ -45,6 +67,7 @@ class LocalModelStore(private val context: Context) {
                 error("Could not save the model into Zolt storage.")
             }
             if (hadTarget) backup.delete()
+            if (defaultModel() == null) setDefaultModel(target)
             target
         } finally {
             if (temp.exists()) temp.delete()
@@ -55,10 +78,14 @@ class LocalModelStore(private val context: Context) {
         val canonical = file.canonicalFile
         require(canonical.parentFile == directory.canonicalFile) { "Invalid model path." }
         require(canonical.delete()) { "Could not delete the selected model file." }
+        if (defaultModel()?.name == canonical.name) setDefaultModel(null)
     }
 
     fun contains(file: File): Boolean = file.canonicalFile.parentFile == directory.canonicalFile &&
         file.isFile && file.extension.equals("litertlm", ignoreCase = true)
 
-    companion object { private const val MAX_MODEL_BYTES = 3L * 1024 * 1024 * 1024 }
+    companion object {
+        private const val KEY_DEFAULT_MODEL = "default_model"
+        private const val MAX_MODEL_BYTES = 3L * 1024 * 1024 * 1024
+    }
 }

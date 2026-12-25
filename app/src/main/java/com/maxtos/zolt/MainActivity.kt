@@ -53,6 +53,7 @@ import com.maxtos.zolt.security.UntrustedContent
 import com.maxtos.zolt.documents.DocumentRepository
 import com.maxtos.zolt.documents.DocumentsDialog
 import com.maxtos.zolt.skills.GitHubSkillImporter
+import com.maxtos.zolt.skills.ImportedSkill
 import com.maxtos.zolt.coding.SoftwareBuilder
 import com.maxtos.zolt.coding.ProjectWorkspace
 import com.maxtos.zolt.coding.WorkspaceDialog
@@ -169,6 +170,15 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
     }
 
     var draft by rememberSaveable { mutableStateOf("") }
+    var chatSkills by remember { mutableStateOf(skillImporter.listImportedSkills().filter { skillImporter.isReviewed(it.fileName) }.sortedBy { it.name.lowercase() }) }
+    var selectedChatSkill by remember { mutableStateOf<ImportedSkill?>(null) }
+    val slashToken = draft.takeLastWhile { !it.isWhitespace() }
+    val slashQuery = if (slashToken.startsWith("/") && !slashToken.drop(1).contains('/')) slashToken.drop(1) else null
+    val matchingChatSkills = remember(chatSkills, slashQuery) {
+        if (slashQuery == null) emptyList() else chatSkills.filter {
+            it.name.contains(slashQuery, ignoreCase = true) || it.description.contains(slashQuery, ignoreCase = true)
+        }.take(12)
+    }
     var endpoint by remember { mutableStateOf(store.endpoint()) }
     var model by remember { mutableStateOf(store.model()) }
     var apiKey by remember { mutableStateOf(store.readApiKey()) }
@@ -446,13 +456,71 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
             .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(24.dp))
             .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(24.dp)).padding(6.dp),
             verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(value = draft, onValueChange = { draft = it }, modifier = Modifier.weight(1f),
-                placeholder = { Text("Message Zolt…") }, shape = RoundedCornerShape(22.dp), maxLines = 5)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                selectedChatSkill?.let { skill ->
+                    AssistChip(
+                        onClick = { selectedChatSkill = null },
+                        label = { Text("Skill: ${skill.name}  ×") }
+                    )
+                }
+                Box {
+                    OutlinedTextField(value = draft, onValueChange = { draft = it }, modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text("Message Zolt…  (type / for skills)") },
+                        shape = RoundedCornerShape(22.dp), maxLines = 5)
+                    DropdownMenu(
+                        expanded = slashQuery != null && !sending,
+                        onDismissRequest = {
+                            draft = draft.dropLastWhile { !it.isWhitespace() }.trimEnd()
+                        },
+                        modifier = Modifier.heightIn(max = 320.dp)
+                    ) {
+                        if (matchingChatSkills.isEmpty()) {
+                            DropdownMenuItem(
+                                text = { Text(if (chatSkills.isEmpty()) "No reviewed skills yet — open Skills to import and review" else "No matching reviewed skills") },
+                                onClick = {
+                                    draft = draft.dropLastWhile { !it.isWhitespace() }.trimEnd()
+                                    showSkills = true
+                                },
+                                enabled = chatSkills.isEmpty()
+                            )
+                        } else {
+                            matchingChatSkills.forEach { skill ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(skill.name, fontWeight = FontWeight.SemiBold)
+                                            if (skill.description.isNotBlank()) {
+                                                Text(skill.description, style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                                            }
+                                        }
+                                    },
+                                    onClick = {
+                                        selectedChatSkill = skill
+                                        draft = draft.dropLastWhile { !it.isWhitespace() }.trimEnd()
+                                    }
+                                )
+                            }
+                        }
+                        if (chatSkills.isNotEmpty()) {
+                            DropdownMenuItem(
+                                text = { Text("Manage skills…", color = MaterialTheme.colorScheme.primary) },
+                                onClick = {
+                                    draft = draft.dropLastWhile { !it.isWhitespace() }.trimEnd()
+                                    showSkills = true
+                                }
+                            )
+                        }
+                    }
+                }
+            }
             if (sending) TextButton(onClick = { activeTask?.cancel() }) { Text("Cancel") }
             Button(enabled = draft.isNotBlank() && !sending && chatReady, onClick = {
                 val prompt = draft.trim()
+                val selectedSkillForRequest = selectedChatSkill
                 val conversationId = activeChatId
                 draft = ""
+                selectedChatSkill = null
                 messages.add(ChatTurn("user", prompt))
                 scope.launch { appendChatTurn(context, conversationId, "user", prompt) }
                 sending = true
@@ -466,7 +534,12 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
                         val approvedMemories = memoryRepository.search("").take(30)
                         val memoryContext = approvedMemories.joinToString("\n") { "- ${it.title}: ${it.content}" }
                             .take(10_000)
-                        val skillContext = withContext(Dispatchers.IO) { skillImporter.enabledSkillInstructions(maxChars = 7_000) }
+                        val enabledSkillContext = withContext(Dispatchers.IO) { skillImporter.enabledSkillInstructions(maxChars = 7_000) }
+                        val selectedSkillContext = selectedSkillForRequest?.let { skill ->
+                            withContext(Dispatchers.IO) { skillImporter.skillContextPreview(skill.fileName, maxChars = 7_000) }
+                        }.orEmpty()
+                        val skillContext = listOf(selectedSkillContext, enabledSkillContext)
+                            .filter { it.isNotBlank() }.distinct().joinToString("\n\n").take(7_000)
                         val documentContext = documentRepository.relevantContext(prompt)
                         val builderContext = if (softwareBuilderMode) withContext(Dispatchers.IO) { projectWorkspace.builderContext() } else ""
                         val requestHistory = buildList {
@@ -632,7 +705,7 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
         showDocuments = false
         documentPicker.launch(arrayOf("application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "text/*", "application/json", "application/xml", "application/rtf"))
     }, onDismiss = { showDocuments = false })
-    if (showSkills) SkillsDialog(skillImporter, { showSkills = false })
+    if (showSkills) SkillsDialog(skillImporter, { showSkills = false; chatSkills = skillImporter.listImportedSkills().filter { skillImporter.isReviewed(it.fileName) }.sortedBy { it.name.lowercase() } })
     if (showPlugins) PluginsDialog(pluginRuntime, { showPlugins = false })
     if (showChatHistory) ChatHistoryDialog(
         sessions = chatSessions,
