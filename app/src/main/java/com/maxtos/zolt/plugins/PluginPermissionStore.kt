@@ -33,9 +33,9 @@ class PluginPermissionStore(private val prefs: SharedPreferences) {
         prefs.getBoolean(key(pluginId, capability), false)
 
     @Synchronized
-    fun setGranted(pluginId: String, capability: ZoltCapability, granted: Boolean, userConfirmed: Boolean) {
+    fun setGranted(pluginId: String, capability: ZoltCapability, granted: Boolean, userConfirmed: Boolean, requestedCapabilities: Set<ZoltCapability>) {
         require(pluginId.matches(Regex("[A-Za-z0-9_.-]{3,80}"))) { "Invalid plugin identifier." }
-        require(userConfirmed) { "Explicit user confirmation is required." }
+        require(capability in requestedCapabilities) { "A plugin cannot receive a capability it did not declare." }\n        require(userConfirmed) { "Explicit user confirmation is required." }
         prefs.edit().putBoolean(key(pluginId, capability), granted).apply()
         record(pluginId, capability.name, if (granted) "GRANTED" else "REVOKED")
     }
