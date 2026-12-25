@@ -40,8 +40,14 @@ class DocumentRepository(private val context: Context, private val dao: Document
             val chunks = extracted.chunked(CHUNK_SIZE).mapIndexed { index, text ->
                 DocumentChunkEntity(documentId = id, chunkIndex = index, content = text)
             }
-            dao.saveDocument(DocumentEntity(id, displayName.take(240), mimeType.take(120), characterCount = extracted.length))
-            dao.insertChunks(chunks)
+            try {
+                dao.saveDocument(DocumentEntity(id, displayName.take(240), mimeType.take(120), characterCount = extracted.length))
+                dao.insertChunks(chunks)
+            } catch (failure: Exception) {
+                runCatching { dao.deleteChunks(id) }
+                runCatching { dao.deleteDocument(id) }
+                throw failure
+            }
             IndexedDocument(id, displayName, chunks.size)
         }
 
