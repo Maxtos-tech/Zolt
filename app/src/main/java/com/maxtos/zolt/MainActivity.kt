@@ -705,7 +705,7 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
         showDocuments = false
         documentPicker.launch(arrayOf("application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "text/*", "application/json", "application/xml", "application/rtf"))
     }, onDismiss = { showDocuments = false })
-    if (showSkills) SkillsDialog(skillImporter, { showSkills = false; chatSkills = skillImporter.listImportedSkills().filter { skillImporter.isReviewed(it.fileName) } })
+    if (showSkills) SkillsDialog(skillImporter, { showSkills = false; chatSkills = skillImporter.listImportedSkills().filter { skillImporter.isReviewed(it.fileName) }.sortedBy { it.name.lowercase() } })
     if (showPlugins) PluginsDialog(pluginRuntime, { showPlugins = false })
     if (showChatHistory) ChatHistoryDialog(
         sessions = chatSessions,
