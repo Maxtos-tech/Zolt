@@ -103,7 +103,7 @@ Open **Project Workspace • Local** to create projects and manage files inside 
 Zolt can work entirely with local projects or connect to a user's own GitHub account.
 
 - Create and edit projects in Zolt's private app storage without connecting GitHub.
-- Connect GitHub with a **fine-grained personal access token** created by the user. Grant access only to the repositories Zolt should use and set **Contents: Read** for import or **Contents: Read and write** for import plus push.
+- Connect GitHub with a **fine-grained personal access token** created by the user. Grant access only to the repositories Zolt should use and set **Contents: Read** for import or **Contents: Read and write** for import plus push. To dispatch workflows and inspect run/job status and logs, also grant **Actions: Read and write**.
 - The token is encrypted on-device with Android Keystore and is not added to AI prompts or project files.
 - Browse accessible repositories, choose a branch, and import up to 200 readable text files (up to 1 MB each) into a new local project.
 - Review a push confirmation before Zolt creates one Git commit on the selected branch. Protected credential files and hidden folders are excluded; remote-only files are not deleted.
@@ -112,4 +112,4 @@ Zolt can work entirely with local projects or connect to a user's own GitHub acc
 
 - Trigger an existing repository workflow that supports `workflow_dispatch`, refresh recent run status, inspect jobs, and view bounded job logs. This runs on GitHub-hosted runners; the workflow's own code, permissions, and configured secrets remain under the repository owner's control.
 
-The first GitHub integration intentionally supports text/source projects. Binary assets, Git LFS, submodules, automatic build repair are not part of this integration yet. Do not grant broad organization access or use a personal classic token when a fine-grained token is sufficient.
+The GitHub sync intentionally supports text/source projects. Binary assets, Git LFS, submodules, and automatic build-error repair are not supported yet. A selected workflow must include a `workflow_dispatch` trigger; Zolt never silently starts a remote workflow. Do not grant broad organization access or use a personal classic token when a fine-grained token is sufficient.
