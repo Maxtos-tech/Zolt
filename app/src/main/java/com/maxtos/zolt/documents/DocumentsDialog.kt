@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -38,7 +39,7 @@ fun DocumentsDialog(repository: DocumentRepository, onImport: () -> Unit, onDism
                 Button(onClick = onImport, modifier = Modifier.fillMaxWidth()) { Text("Import files") }
                 if (status.isNotBlank()) Text(status)
                 Text("Indexed documents (${documents.size})")
-                LazyColumn {
+                LazyColumn(Modifier.heightIn(max = 320.dp)) {
                     items(documents, key = { it.id }) { document ->
                         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                             Column(Modifier.weight(1f)) {
