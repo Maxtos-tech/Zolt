@@ -16,17 +16,16 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.maxtos.zolt.data.DocumentEntity
+import kotlinx.coroutines.launch
 
 @Composable
-fun DocumentsDialog(
-    repository: DocumentRepository,
-    onImport: () -> Unit,
-    onDismiss: () -> Unit
-) {
+fun DocumentsDialog(repository: DocumentRepository, onImport: () -> Unit, onDismiss: () -> Unit) {
+    val scope = rememberCoroutineScope()
     var documents by remember { mutableStateOf<List<DocumentEntity>>(emptyList()) }
     var status by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { documents = repository.list() }
@@ -35,7 +34,7 @@ fun DocumentsDialog(
         title = { Text("Document library") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Import PDF, DOCX, TXT, Markdown, CSV, JSON, XML, HTML or RTF. Text is extracted and indexed locally for chat retrieval.")
+                Text("Import PDF, DOCX, TXT, Markdown, CSV, JSON, XML, HTML or RTF. Extracted text is indexed locally and relevant passages are added to chat.")
                 Button(onClick = onImport, modifier = Modifier.fillMaxWidth()) { Text("Import files") }
                 if (status.isNotBlank()) Text(status)
                 Text("Indexed documents (${documents.size})")
@@ -47,9 +46,12 @@ fun DocumentsDialog(
                                 Text("${document.characterCount} characters")
                             }
                             TextButton(onClick = {
-                                // Deletion is handled asynchronously by the owning screen.
-                                status = "Remove documents from the library using the delete action."
-                            }) { Text("Added") }
+                                scope.launch {
+                                    repository.delete(document.id)
+                                    documents = repository.list()
+                                    status = "Document removed from the local index."
+                                }
+                            }) { Text("Delete") }
                         }
                     }
                 }
