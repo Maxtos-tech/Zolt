@@ -195,6 +195,15 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
     var pendingBuilderConversationId by remember { mutableStateOf<String?>(null) }
     var agentStatus by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
+    suspend fun resetLocalChat(history: List<ChatTurn> = messages.toList()) {
+        if (!localAiEngine.isLoaded()) return
+        try {
+            localAiEngine.resetConversation(history)
+        } catch (failure: Exception) {
+            localMode = false
+            error = failure.message ?: "Could not reset the local chat session."
+        }
+    }
     var activeTask by remember { mutableStateOf<Job?>(null) }
     var pendingTool by remember { mutableStateOf<PluginToolRequest?>(null) }
     var pendingToolDecision by remember { mutableStateOf<CompletableDeferred<Boolean>?>(null) }
@@ -293,7 +302,7 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
                             error = null
                             draft = ""
                             scope.launch {
-                                if (localAiEngine.isLoaded()) localAiEngine.resetConversation()
+                                resetLocalChat()
                                 database.chatMessageDao().saveSession(ChatSessionEntity(activeChatId, "New chat"))
                                 chatSessions = database.chatMessageDao().getSessions()
                             }
@@ -338,7 +347,7 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
                         localMode = enabled
                         if (enabled) {
                             teamMode = false
-                            scope.launch { localAiEngine.resetConversation(messages.toList()) }
+                            scope.launch { resetLocalChat(messages.toList()) }
                         }
                     })
                     Column(Modifier.weight(1f)) {
