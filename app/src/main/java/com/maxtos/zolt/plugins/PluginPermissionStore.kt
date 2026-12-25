@@ -20,6 +20,14 @@ data class PermissionHistoryEntry(
     val action: String
 )
 
+object PluginCapabilityPolicy {
+    fun mayGrant(capability: ZoltCapability, requested: Set<ZoltCapability>, userConfirmed: Boolean): Boolean =
+        userConfirmed && capability in requested
+
+    fun canAccess(capability: ZoltCapability, requested: Set<ZoltCapability>, granted: Set<ZoltCapability>): Boolean =
+        capability in requested && capability in granted
+}
+
 /**
  * Persistent deny-by-default permission ledger. Grants are capability-specific,
  * scoped to a plugin ID, and revocation is checked synchronously at use time.
