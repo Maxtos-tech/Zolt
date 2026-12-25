@@ -49,8 +49,13 @@ jobs:
 
       - name: Install Android SDK packages
         run: |
-          yes | sdkmanager --licenses
-          sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+          # sdkmanager may close the input pipe after accepting all licenses.
+          # Preserve sdkmanager's exit status instead of failing on yes/SIGPIPE.
+          yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses || {
+            sdkmanager_status=${PIPESTATUS[1]}
+            exit "$sdkmanager_status"
+          }
+          sdkmanager --sdk_root="$ANDROID_HOME" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
 
       - name: Run unit tests
         run: |
