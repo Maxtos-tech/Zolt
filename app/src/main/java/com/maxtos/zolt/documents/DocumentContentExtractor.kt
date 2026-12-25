@@ -69,28 +69,26 @@ object DocumentContentExtractor {
                 val entry = zip.nextEntry ?: break
                 entryCount++
                 require(entryCount <= MAX_DOCX_ENTRIES) { "DOCX contains too many ZIP entries." }
-                if (!entry.isDirectory) {
-                    val isMainDocument = entry.name == "word/document.xml"
-                    require(!isMainDocument || documentXml == null) { "DOCX contains duplicate main document entries." }
-                    val output = if (isMainDocument) ByteArrayOutputStream() else null
-                    var entryBytes = 0L
-                    while (true) {
-                        val count = zip.read(buffer)
-                        if (count < 0) break
-                        entryBytes += count
-                        expandedBytes += count
-                        require(expandedBytes <= MAX_DOCX_EXPANDED_BYTES) {
-                            "DOCX expands beyond the 50 MB safety limit."
-                        }
-                        if (isMainDocument) {
-                            require(entryBytes <= MAX_DOCX_XML_BYTES) {
-                                "DOCX document XML exceeds the 10 MB extraction limit."
-                            }
-                            output!!.write(buffer, 0, count)
-                        }
+                val isMainDocument = !entry.isDirectory && entry.name == "word/document.xml"
+                require(!isMainDocument || documentXml == null) { "DOCX contains duplicate main document entries." }
+                val output = if (isMainDocument) ByteArrayOutputStream() else null
+                var entryBytes = 0L
+                while (true) {
+                    val count = zip.read(buffer)
+                    if (count < 0) break
+                    entryBytes += count
+                    expandedBytes += count
+                    require(expandedBytes <= MAX_DOCX_EXPANDED_BYTES) {
+                        "DOCX expands beyond the 50 MB safety limit."
                     }
-                    if (isMainDocument) documentXml = output!!.toByteArray()
+                    if (isMainDocument) {
+                        require(entryBytes <= MAX_DOCX_XML_BYTES) {
+                            "DOCX document XML exceeds the 10 MB extraction limit."
+                        }
+                        output!!.write(buffer, 0, count)
+                    }
                 }
+                if (isMainDocument) documentXml = output!!.toByteArray()
                 zip.closeEntry()
             }
         }
