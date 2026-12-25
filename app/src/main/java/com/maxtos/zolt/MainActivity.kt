@@ -152,6 +152,7 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     val messages = remember { mutableStateListOf<ChatTurn>() }
     var activeChatId by rememberSaveable { mutableStateOf("legacy") }
+    var chatReady by remember { mutableStateOf(false) }
     var showChatHistory by rememberSaveable { mutableStateOf(false) }
     var chatSessions by remember { mutableStateOf<List<ChatSessionEntity>>(emptyList()) }
     LaunchedEffect(Unit) {
@@ -164,6 +165,7 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
         val initial = chatSessions.firstOrNull() ?: ChatSessionEntity("legacy", "Previous chat", 0L, 0L)
         activeChatId = initial.id
         messages.addAll(dao.getMessages(initial.id).takeLast(100).map { ChatTurn(it.role, it.content) })
+        chatReady = true
     }
 
     var draft by rememberSaveable { mutableStateOf("") }
@@ -234,12 +236,12 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
                     Text("YOUR AI WORKSPACE", style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing = 1.1.sp)
                     HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                    @Composable fun drawerItem(label: String, enabled: Boolean = !sending, action: () -> Unit) {
+                    @Composable fun drawerItem(label: String, enabled: Boolean = chatReady && !sending, action: () -> Unit) {
                         NavigationDrawerItem(label = { Text(label) }, selected = false,
                             onClick = { if (enabled) scope.launch { drawerState.close(); action() } })
                     }
                     drawerItem("Chat") { teamMode = false; softwareBuilderMode = false }
-                    drawerItem("Agent Teams", enabled = !sending || teamMode) {
+                    drawerItem("Agent Teams", enabled = chatReady && (!sending || teamMode)) {
                         // Agent Teams always requires the online provider. Do not leave
                         // Offline mode selected, or the local-AI branch would silently win.
                         localMode = false
@@ -295,7 +297,7 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
                         modifier = Modifier.weight(1f),
-                        enabled = !sending,
+                        enabled = chatReady && !sending,
                         onClick = {
                             activeChatId = java.util.UUID.randomUUID().toString()
                             messages.clear()
@@ -343,7 +345,7 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Switch(checked = localMode, enabled = localAiEngine.isLoaded() && !sending, onCheckedChange = { enabled ->
+                    Switch(checked = localMode, enabled = chatReady && localAiEngine.isLoaded() && !sending, onCheckedChange = { enabled ->
                         localMode = enabled
                         if (enabled) {
                             teamMode = false
@@ -446,7 +448,7 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
             OutlinedTextField(value = draft, onValueChange = { draft = it }, modifier = Modifier.weight(1f),
                 placeholder = { Text("Message Zolt…") }, shape = RoundedCornerShape(22.dp), maxLines = 5)
             if (sending) TextButton(onClick = { activeTask?.cancel() }) { Text("Cancel") }
-            Button(enabled = draft.isNotBlank() && !sending, onClick = {
+            Button(enabled = draft.isNotBlank() && !sending && chatReady, onClick = {
                 val prompt = draft.trim()
                 val conversationId = activeChatId
                 draft = ""
