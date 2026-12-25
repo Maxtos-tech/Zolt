@@ -38,7 +38,10 @@ class PluginPermissionGateway {
     ): PluginApproval {
         require(manifest.id.matches(Regex("[a-zA-Z0-9_.-]{3,80}"))) { "Invalid plugin identifier." }
         require(manifest.name.isNotBlank() && manifest.version.isNotBlank()) { "Plugin metadata is incomplete." }
-        require(manifest.sourceUrl.startsWith("https://")) { "Plugins must come from HTTPS sources." }
+        val sourceUri = runCatching { java.net.URI(manifest.sourceUrl) }.getOrNull()
+        require(sourceUri?.scheme == "https" && !sourceUri.host.isNullOrBlank()) {
+            "Plugins must come from a valid HTTPS source with a hostname."
+        }
         require(permissions.all { it in manifest.requestedPermissions }) {
             "A plugin cannot receive permissions it did not declare."
         }
