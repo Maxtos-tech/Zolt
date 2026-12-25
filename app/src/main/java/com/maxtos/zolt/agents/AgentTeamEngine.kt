@@ -204,7 +204,7 @@ object AgentTeamEngine {
                 if (parsed is ToolParse.Malformed) throw IllegalArgumentException("Malformed tool request: ${parsed.reason}")
                 if (parsed is ToolParse.Valid) {
                     val request = parsed.request.copy(agentName = row.agentName)
-                    dao.updateTask(row.taskId, "running", 85, row.output, previousError, attempt)
+                    dao.updateTask(row.taskId, "awaiting_approval", 85, row.output, previousError, attempt)
                     onProgress(row.copy(status = "awaiting_approval", progress = 85, attempt = attempt).toProgress())
                     val toolKey = "${request.pluginId}.${request.action}"
                     val isEnabled = (0 until enabled.length()).any { enabled.optString(it) == toolKey }
