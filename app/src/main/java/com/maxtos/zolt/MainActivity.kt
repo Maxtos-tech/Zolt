@@ -533,7 +533,7 @@ private fun SettingsDialog(
     var model by remember { mutableStateOf(initialModel) }
     var key by remember { mutableStateOf(initialKey) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("AI provider settings") }, text = {
-        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("OpenAI-compatible: enter a full HTTPS chat-completions URL. Anthropic: anthropic://messages. Gemini: gemini://generateContent.")
             OutlinedTextField(endpoint, { endpoint = it }, label = { Text("Provider endpoint") }, singleLine = true)
             OutlinedTextField(model, { model = it }, label = { Text("Model name") }, singleLine = true)
@@ -556,7 +556,7 @@ private fun MemoryDialog(repository: MemoryRepository, onDismiss: () -> Unit) {
     var message by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { entries = repository.search("") }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Approved memory") }, text = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Only information you explicitly save here is added to future chat context.")
             OutlinedTextField(title, { title = it }, label = { Text("Memory title") }, singleLine = true)
             OutlinedTextField(content, { content = it }, label = { Text("What should Zolt remember?") }, minLines = 2)
@@ -592,7 +592,7 @@ private fun SkillsDialog(importer: GitHubSkillImporter, onDismiss: () -> Unit) {
     var status by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("GitHub skills") }, text = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Import a direct GitHub SKILL.md file URL. Imported instructions are stored locally and are not automatically executed.")
             OutlinedTextField(url, { url = it }, label = { Text("GitHub SKILL.md URL") }, singleLine = true)
             Button(enabled = url.isNotBlank() && !busy, onClick = {
@@ -642,7 +642,7 @@ private fun PluginsDialog(runtime: PluginRuntime, onDismiss: () -> Unit) {
     val auditEvents = remember(auditRefresh) { runtime.auditEvents().takeLast(8).reversed() }
     val plugin = runtime.plugins().first { it.id == selectedPlugin }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Plugin manager") }, text = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("These plugins run locally through Zolt's restricted host. They do not download or execute arbitrary code.")
             runtime.plugins().forEach { item ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
