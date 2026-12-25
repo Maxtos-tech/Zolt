@@ -31,6 +31,7 @@ fun LocalAiDialog(
     var selected by remember { mutableStateOf<String?>(null) }
     var status by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var loadSucceeded by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
             busy = true
@@ -90,6 +91,7 @@ fun LocalAiDialog(
             Button(enabled = !busy && selected != null, onClick = {
                 val file = models.firstOrNull { it.absolutePath == selected } ?: return@Button
                 busy = true
+                loadSucceeded = false
                 status = "Loading model… this may take several seconds."
                 scope.launch {
                     try {
@@ -103,8 +105,10 @@ fun LocalAiDialog(
                         }
                         engine.load(file, systemPrompt)
                         status = "Loaded and ready for offline chat."
+                        loadSucceeded = true
                         onLoaded(file.name)
                     } catch (e: Exception) {
+                        loadSucceeded = false
                         val causes = generateSequence(e as Throwable?) { it.cause }
                             .take(5)
                             .joinToString("\n") { cause ->
@@ -132,5 +136,7 @@ fun LocalAiDialog(
             Text("For a 6 GB RAM phone, choose a compact 1B-class model. The model must be installed before offline use.",
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-    }, confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } })
+    }, confirmButton = {
+        TextButton(onClick = onDismiss) { Text(if (loadSucceeded) "OK" else "Close") }
+    })
 }
