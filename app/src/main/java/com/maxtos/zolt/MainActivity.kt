@@ -228,7 +228,13 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
                             onClick = { scope.launch { drawerState.close(); action() } })
                     }
                     drawerItem("Chat") { teamMode = false; softwareBuilderMode = false }
-                    drawerItem("Agent Teams") { teamMode = true; showAgentTeams = true }
+                    drawerItem("Agent Teams") {
+                        // Agent Teams always requires the online provider. Do not leave
+                        // Offline mode selected, or the local-AI branch would silently win.
+                        localMode = false
+                        teamMode = true
+                        showAgentTeams = true
+                    }
                     drawerItem(if (softwareBuilderMode) "Builder • ON" else "Builder") { softwareBuilderMode = !softwareBuilderMode }
                     drawerItem("Documents") { showDocuments = true }
                     drawerItem("Builder files") { showWorkspace = true }
@@ -389,6 +395,28 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
                             color = MaterialTheme.colorScheme.onErrorContainer)
                     }
                     TextButton(onClick = { error = null }) { Text("Dismiss") }
+                }
+            }
+        }
+
+        if (teamMode) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("AGENT TEAMS MODE", style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Text("Your next message will be assigned to five specialist agents.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    }
+                    TextButton(onClick = { teamMode = false }) { Text("Chat mode") }
                 }
             }
         }
