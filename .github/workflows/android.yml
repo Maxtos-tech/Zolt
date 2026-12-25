@@ -33,10 +33,11 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@017a9effdb900e5b5b2fddfb590a105619dca3c3
-        with:
-          gradle-version: "8.13"
+      - name: Install Gradle 8.13
+        run: |
+          curl --fail --location --silent --show-error https://services.gradle.org/distributions/gradle-8.13-bin.zip --output "$RUNNER_TEMP/gradle-8.13-bin.zip"
+          unzip -q "$RUNNER_TEMP/gradle-8.13-bin.zip" -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/gradle-8.13/bin/gradle" --version
 
       - name: Configure Android SDK
         run: |
@@ -50,10 +51,10 @@ jobs:
           sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
 
       - name: Run unit tests
-        run: gradle --no-daemon :app:testDebugUnitTest
+        run: "$RUNNER_TEMP/gradle-8.13/bin/gradle" --no-daemon :app:testDebugUnitTest
 
       - name: Build debug APK
-        run: gradle --no-daemon :app:assembleDebug
+        run: "$RUNNER_TEMP/gradle-8.13/bin/gradle" --no-daemon :app:assembleDebug
 
       - name: Upload APK workflow artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
