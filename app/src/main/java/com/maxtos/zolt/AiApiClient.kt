@@ -75,9 +75,7 @@ object AiApiClient {
             }
         }
 
-        val requestUrl = if (provider == AiProvider.GEMINI) {
-            "$url?key=" + java.net.URLEncoder.encode(apiKey, "UTF-8")
-        } else url
+        val requestUrl = url
         val connection = (URL(requestUrl).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 20_000
@@ -91,7 +89,7 @@ object AiApiClient {
                     setRequestProperty("x-api-key", apiKey)
                     setRequestProperty("anthropic-version", "2023-06-01")
                 }
-                AiProvider.GEMINI -> Unit
+                AiProvider.GEMINI -> setRequestProperty("x-goog-api-key", apiKey)
             }
         }
 
