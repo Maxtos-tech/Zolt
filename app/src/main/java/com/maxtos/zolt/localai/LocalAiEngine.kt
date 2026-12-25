@@ -8,6 +8,9 @@ import com.google.ai.edge.litertlm.Conversation
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
+import com.google.ai.edge.litertlm.tool
+import com.maxtos.zolt.plugins.PluginRuntime
+import com.maxtos.zolt.plugins.ZoltOfflineTools
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collect
@@ -19,7 +22,7 @@ import kotlinx.coroutines.withContext
  * Offline-first on-device language model host. The model and cache stay in app-private storage.
  * CPU is selected deliberately as the safe baseline for mid-range phones.
  */
-class LocalAiEngine(context: Context) {
+class LocalAiEngine(context: Context, private val pluginRuntime: PluginRuntime) {
     private val appContext = context.applicationContext
     private val mutex = Mutex()
     @Volatile private var engine: Engine? = null
@@ -67,7 +70,8 @@ class LocalAiEngine(context: Context) {
                 stage = "conversation creation"
                 val chat = next.createConversation(
                     ConversationConfig(
-                        systemInstruction = Contents.of(systemInstruction.take(16_000))
+                        systemInstruction = Contents.of(systemInstruction.take(16_000)),
+                        tools = listOf(tool(ZoltOfflineTools(pluginRuntime)))
                     )
                 )
                 engine = next
@@ -111,7 +115,10 @@ class LocalAiEngine(context: Context) {
             runCatching { conversation?.close() }
             conversation = null
             conversation = active.createConversation(
-                ConversationConfig(systemInstruction = Contents.of(instruction))
+                ConversationConfig(
+                    systemInstruction = Contents.of(instruction),
+                    tools = listOf(tool(ZoltOfflineTools(pluginRuntime)))
+                )
             )
         }
     }
