@@ -72,8 +72,11 @@ class GitHubIntegration(private val token: String) {
 
     /** Imports readable source/config files only; hidden and sensitive paths are skipped. */
     fun importRepository(fullName: String, branch: String): Map<String, String> {
-        val tree = request("/repos/${segment(fullName.substringBefore('/'))}/${segment(fullName.substringAfter('/'))}/git/trees/${segment(branch)}?recursive=1")
-            .getJSONArray("tree")
+        val owner = segment(fullName.substringBefore('/'))
+        val repo = segment(fullName.substringAfter('/'))
+        val branchInfo = request("/repos/$owner/$repo/branches/${branch.split('/').joinToString("/") { segment(it) }}")
+        val commitSha = branchInfo.getJSONObject("commit").getString("sha")
+        val tree = request("/repos/$owner/$repo/git/trees/$commitSha?recursive=1").getJSONArray("tree")
         val selected = mutableListOf<Pair<String, String>>()
         for (i in 0 until tree.length()) {
             val item = tree.optJSONObject(i) ?: continue
@@ -138,7 +141,7 @@ class GitHubIntegration(private val token: String) {
     }
 
     private fun isImportable(rawPath: String): Boolean {
-        val path = rawPath.replace('\\\\', '/')
+        val path = rawPath.replace(92.toChar(), '/')
         if (path.startsWith("/") || path.contains(":") || path.split('/').any { it.isBlank() || it == "." || it == ".." }) return false
         val blocked = setOf(".env", ".env.local", "local.properties", "keystore.properties", "gradle.properties",
             ".npmrc", ".pypirc", ".netrc", "credentials.json", "secrets.json", "secrets.properties")
