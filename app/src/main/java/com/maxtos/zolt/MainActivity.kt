@@ -32,6 +32,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -46,8 +47,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
-import org.json.JSONArray
-import org.json.JSONObject
+import com.maxtos.zolt.data.ChatMessageEntity
+import com.maxtos.zolt.data.ZoltDatabase
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -71,7 +72,8 @@ private fun ChatScreen() {
     val context = LocalContext.current
     val store = remember { SecureStore(context) }
     val scope = rememberCoroutineScope()
-    val messages = remember { mutableStateListOf<ChatTurn>().apply { addAll(loadHistory(context)) } }
+    val messages = remember { mutableStateListOf<ChatTurn>() }
+    LaunchedEffect(Unit) { messages.addAll(loadHistory(context)) }
     var draft by rememberSaveable { mutableStateOf("") }
     var endpoint by remember { mutableStateOf(store.endpoint()) }
     var model by remember { mutableStateOf(store.model()) }
@@ -159,18 +161,18 @@ private fun ChatScreen() {
                     val prompt = draft.trim()
                     draft = ""
                     messages.add(ChatTurn("user", prompt))
-                    saveHistory(context, messages)
                     sending = true
                     error = null
                     scope.launch {
                         try {
+                            persistHistory(context, messages.toList())
                             if (apiKey.isBlank() && !endpoint.startsWith("http://127.0.0.1") &&
                                 !endpoint.startsWith("http://localhost")) {
                                 throw IllegalStateException("Add your provider API key in Settings first.")
                             }
                             val answer = AiApiClient.send(endpoint, model, apiKey, messages.toList())
                             messages.add(ChatTurn("assistant", answer))
-                            saveHistory(context, messages)
+                            persistHistory(context, messages.toList())
                         } catch (e: Exception) {
                             error = e.message ?: "Unable to contact the AI provider."
                         } finally {
@@ -251,21 +253,16 @@ private fun SettingsDialog(
     )
 }
 
-private fun loadHistory(context: android.content.Context): List<ChatTurn> {
-    val raw = context.getSharedPreferences("zolt_chat", 0).getString("history", null) ?: return emptyList()
-    return runCatching {
-        val array = JSONArray(raw)
-        (0 until array.length()).map { index ->
-            val item = array.getJSONObject(index)
-            ChatTurn(item.getString("role"), item.getString("content"))
-        }
-    }.getOrDefault(emptyList())
+private suspend fun loadHistory(context: android.content.Context): List<ChatTurn> {
+    return ZoltDatabase.getInstance(context).chatMessageDao().getAll()
+        .takeLast(100)
+        .map { ChatTurn(it.role, it.content) }
 }
 
-private fun saveHistory(context: android.content.Context, history: List<ChatTurn>) {
-    val array = JSONArray()
-    history.takeLast(100).forEach { turn ->
-        array.put(JSONObject().put("role", turn.role).put("content", turn.content))
-    }
-    context.getSharedPreferences("zolt_chat", 0).edit().putString("history", array.toString()).apply()
+private suspend fun persistHistory(context: android.content.Context, history: List<ChatTurn>) {
+    val dao = ZoltDatabase.getInstance(context).chatMessageDao()
+    dao.clear()
+    dao.insertAll(history.takeLast(100).map {
+        ChatMessageEntity(role = it.role, content = it.content)
+    })
 }
