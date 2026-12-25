@@ -67,7 +67,7 @@ class GitHubSkillImporter(context: Context) {
     fun isEnabled(fileName: String): Boolean = preferences.getBoolean("enabled.$fileName", false)
 
     fun setEnabled(fileName: String, enabled: Boolean) {
-        require(fileName.matches(Regex("[a-f0-9-]{36}\\\\.md"))) { "Invalid skill file name." }
+        require(fileName.matches(Regex("[a-f0-9-]{36}\\.md"))) { "Invalid skill file name." }
         preferences.edit().putBoolean("enabled.$fileName", enabled).apply()
     }
 
@@ -78,8 +78,8 @@ class GitHubSkillImporter(context: Context) {
             if (result.length >= maxChars) return@forEach
             val content = runCatching { readSkill(skill.fileName) }.getOrDefault("")
             val remaining = maxChars - result.length
-            if (remaining > 0) result.append("\\n\\n--- Skill: ").append(skill.name)
-                .append(" ---\\n").append(content.take(remaining))
+            if (remaining > 0) result.append("\n\n--- Skill: ").append(skill.name)
+                .append(" ---\n").append(content.take(remaining))
         }
         return result.toString()
     }
