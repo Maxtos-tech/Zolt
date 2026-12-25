@@ -20,7 +20,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun AgentTeamsDialog(
     dao: AgentTeamDao, profileStore: AgentProfileStore, endpoint: String, model: String,
-    isRunning: Boolean, control: AgentRunControl?, onPause: () -> Unit, onResume: () -> Unit,
+    providerReady: Boolean, isRunning: Boolean, control: AgentRunControl?, onPause: () -> Unit, onResume: () -> Unit,
     onCancel: () -> Unit, onRetry: (String) -> Unit, onDismiss: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
@@ -69,8 +69,8 @@ fun AgentTeamsDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("How to run a team: choose Agent Teams in the navigation menu, close this panel, then enter your task in the main chat and press Send. The next message will run through Researcher, Planner, Builder, Security and Tester.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (endpoint.isBlank() || model.isBlank()) {
-                    Text("Provider setup required: configure an online endpoint and model in Settings before starting a team run.",
+                if (endpoint.isBlank() || model.isBlank() || !providerReady) {
+                    Text("Provider setup required: configure an endpoint and model in Settings, plus an API key unless using an exact local development server.",
                         color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
