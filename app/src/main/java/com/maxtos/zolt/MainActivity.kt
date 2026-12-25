@@ -283,7 +283,9 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
                                 }
                             }
                         }, enabled = !sending) { Text("New chat") }
-                        TextButton(onClick = { showChatHistory = true }) { Text("History") }
+                        TextButton(onClick = {
+                            scope.launch { chatSessions = database.chatMessageDao().getSessions(); showChatHistory = true }
+                        }) { Text("History") }
                         TextButton(onClick = { scope.launch { drawerState.open() } }) { Text("☰") }
                         TextButton(onClick = { showSettings = true }) { Text("Settings") }
                     }
@@ -401,7 +403,6 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
                 if (teamMode) agentRunControl = AgentRunControl()
                 activeTask = scope.launch {
                     try {
-                        persistHistory(context, activeChatId, messages.toList())
                         if (!localMode && apiKey.isBlank() && !endpoint.startsWith("http://127.0.0.1") &&
                             !endpoint.startsWith("http://localhost") && !endpoint.startsWith("http://10.0.2.2")) {
                             throw IllegalStateException("Add your provider API key in Settings first.")
@@ -939,18 +940,6 @@ private suspend fun appendChatTurn(
     dao.insert(ChatMessageEntity(role = role, content = content, conversationId = conversationId))
 }
 
-private suspend fun persistHistory(context: android.content.Context, conversationId: String, history: List<ChatTurn>) {
-    val dao = ZoltDatabase.getInstance(context).chatMessageDao()
-    val existing = dao.getSessions().firstOrNull { it.id == conversationId }
-    dao.saveSession(existing ?: ChatSessionEntity(conversationId, "New chat"))
-    // Persist the current session only; never clear messages belonging to other chats.
-    val current = dao.getMessages(conversationId)
-    if (current.isEmpty() && history.isNotEmpty()) {
-        history.takeLast(100).forEach { turn ->
-            dao.insert(ChatMessageEntity(role = turn.role, content = turn.content, conversationId = conversationId))
-        }
-    }
-}
 
 
 @Composable
