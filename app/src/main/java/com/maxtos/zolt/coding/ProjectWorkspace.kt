@@ -82,8 +82,12 @@ class ProjectWorkspace(context: Context) {
         require(importedFiles.isNotEmpty() && importedFiles.size <= 200) { "Import must contain 1–200 files." }
         val project = createProject(nameInput)
         try {
+            var totalBytes = 0L
             importedFiles.forEach { (path, content) ->
-                require(content.toByteArray(Charsets.UTF_8).size <= maxBytes) { "File exceeds 1 MB: $path" }
+                val fileBytes = content.toByteArray(Charsets.UTF_8).size
+                require(fileBytes <= maxBytes) { "File exceeds 1 MB: $path" }
+                totalBytes += fileBytes
+                require(totalBytes <= 20L * 1024 * 1024) { "Project import exceeds the 20 MB safety limit." }
                 val target = resolve(project.name, path)
                 target.parentFile?.mkdirs()
                 check(target.createNewFile()) { "Could not import $path" }
@@ -109,7 +113,10 @@ class ProjectWorkspace(context: Context) {
         }
         require(entries.isNotEmpty() && entries.size <= 200) { "Push requires 1–200 safe text files." }
         val result = linkedMapOf<String, String>()
+        var totalBytes = 0L
         entries.forEach { entry ->
+            totalBytes += entry.bytes
+            require(totalBytes <= 20L * 1024 * 1024) { "Project export exceeds the 20 MB safety limit." }
             require(entry.bytes <= maxBytes) { "File exceeds 1 MB: ${entry.path}" }
             val content = read(project, entry.path)
             require(content.none { it.code == 0 }) { "Binary files are not supported: ${entry.path}" }
