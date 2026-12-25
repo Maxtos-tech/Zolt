@@ -7,6 +7,12 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
+data class GitHubWorkflowInfo(val id: Long, val name: String, val path: String, val state: String)
+data class GitHubWorkflowRunInfo(
+    val id: Long, val name: String, val status: String, val conclusion: String, val url: String
+)
+data class GitHubJobInfo(val id: Long, val name: String, val status: String, val conclusion: String)
+
 data class GitHubRepoInfo(
     val fullName: String,
     val name: String,
@@ -68,6 +74,90 @@ class GitHubIntegration(private val token: String) {
             GitHubRepoInfo(full, item.optString("name"), item.optString("default_branch", "main"),
                 item.optBoolean("private"))
         }
+    }
+
+    fun workflows(fullName: String): List<GitHubWorkflowInfo> {
+        val owner = segment(fullName.substringBefore('/'))
+        val repo = segment(fullName.substringAfter('/'))
+        val array = request("/repos/$owner/$repo/actions/workflows?per_page=50").getJSONArray("workflows")
+        return (0 until array.length()).mapNotNull { i ->
+            val item = array.optJSONObject(i) ?: return@mapNotNull null
+            GitHubWorkflowInfo(item.optLong("id"), item.optString("name"), item.optString("path"), item.optString("state"))
+        }
+    }
+
+    /** Dispatches only a workflow that the repository already exposes as workflow_dispatch. */
+    fun dispatchWorkflow(fullName: String, workflowId: Long, branch: String) {
+        val owner = segment(fullName.substringBefore('/'))
+        val repo = segment(fullName.substringAfter('/'))
+        request("/repos/$owner/$repo/actions/workflows/$workflowId/dispatches", "POST",
+            JSONObject().put("ref", branch))
+    }
+
+    fun workflowRuns(fullName: String, workflowId: Long, branch: String): List<GitHubWorkflowRunInfo> {
+        val owner = segment(fullName.substringBefore('/'))
+        val repo = segment(fullName.substringAfter('/'))
+        val array = request("/repos/$owner/$repo/actions/workflows/$workflowId/runs?branch=${segment(branch)}&per_page=8")
+            .getJSONArray("workflow_runs")
+        return (0 until array.length()).mapNotNull { i ->
+            val item = array.optJSONObject(i) ?: return@mapNotNull null
+            GitHubWorkflowRunInfo(item.optLong("id"), item.optString("name"), item.optString("status"),
+                item.optString("conclusion"), item.optString("html_url"))
+        }
+    }
+
+    fun workflowJobs(fullName: String, runId: Long): List<GitHubJobInfo> {
+        val owner = segment(fullName.substringBefore('/'))
+        val repo = segment(fullName.substringAfter('/'))
+        val array = request("/repos/$owner/$repo/actions/runs/$runId/jobs?per_page=100").getJSONArray("jobs")
+        return (0 until array.length()).mapNotNull { i ->
+            val item = array.optJSONObject(i) ?: return@mapNotNull null
+            GitHubJobInfo(item.optLong("id"), item.optString("name"), item.optString("status"),
+                item.optString("conclusion"))
+        }
+    }
+
+    /** Downloads and extracts bounded text logs from a GitHub Actions job-log ZIP. */
+    fun jobLogs(fullName: String, jobId: Long): String {
+        val owner = segment(fullName.substringBefore('/'))
+        val repo = segment(fullName.substringAfter('/'))
+        val connection = (URL("$apiRoot/repos/$owner/$repo/actions/jobs/$jobId/logs").openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            instanceFollowRedirects = true
+            connectTimeout = 15_000
+            readTimeout = 45_000
+            setRequestProperty("Authorization", "Bearer $token")
+            setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("User-Agent", "Zolt-Android")
+        }
+        try {
+            val code = connection.responseCode
+            if (code !in 200..299) {
+                val error = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                throw IllegalStateException("GitHub logs request failed ($code): ${error.take(300)}")
+            }
+            val bytes = connection.inputStream.use { it.readNBytes(10 * 1024 * 1024 + 1) }
+            require(bytes.size <= 10 * 1024 * 1024) { "Build logs exceed the 10 MB viewing limit." }
+            val output = StringBuilder()
+            java.util.zip.ZipInputStream(bytes.inputStream()).use { zip ->
+                var entry = zip.nextEntry
+                while (entry != null && output.length < 100_000) {
+                    if (!entry.isDirectory) {
+                        val remaining = 100_000 - output.length
+                        val buffer = ByteArray(minOf(8192, remaining))
+                        while (output.length < 100_000) {
+                            val count = zip.read(buffer)
+                            if (count <= 0) break
+                            output.append(String(buffer, 0, count, Charsets.UTF_8))
+                        }
+                        output.append("\\n")
+                    }
+                    zip.closeEntry()
+                    entry = zip.nextEntry
+                }
+            }
+            return output.toString().take(100_000).ifBlank { "No text logs were available for this job." }
+        } finally { connection.disconnect() }
     }
 
     /** Imports readable source/config files only; hidden and sensitive paths are skipped. */
