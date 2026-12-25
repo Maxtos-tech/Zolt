@@ -66,3 +66,19 @@ Open **Plugins**, approve a plugin, choose an action, and run it. The current ho
 - Online providers remain optional; their usage is subject to their own pricing and rate limits.
 - Local model inference has no provider quota, but speed and model size are limited by device hardware and available RAM.
 - Device testing is still required before treating this APK as a production release.
+
+
+## Agent Teams, document retrieval and security
+
+### Independent Agent Teams
+Agent Teams now uses a manager call to create specialist assignments, then runs Researcher, Planner, Builder, Security and Tester agents concurrently. Agents share a bounded in-memory task board; a final lead call synthesizes the results. The chat screen provides cancellation. Agents can request one of Zolt's allow-listed built-in tools using a structured tool request; the plugin must already be enabled and the user must approve each requested action.
+
+This is model-mediated delegation, not separate operating-system processes or autonomous background workers. It requires an online provider in this release. Agent tool calls are limited to the host actions listed below.
+
+### Documents
+Use **Documents** to import PDF, DOCX, TXT, Markdown, CSV, JSON, XML, HTML or RTF files. Text is extracted and indexed in the local Room database, split into chunks, and the most relevant chunks are added to chat context. Imports are limited to 25 MB and extracted text to 1 million characters. Scanned/image-only PDFs are not OCR'd in this version; password-protected PDFs are not supported. Delete a document from the library to remove its indexed chunks.
+
+### Plugin security
+Zolt does not execute downloaded plugin code. Its built-in Calculator and Text tools are fixed host implementations with an allow-list, explicit plugin enablement, action/input limits and a bounded on-device audit log. Agent Team tool requests require an additional one-time user approval. This is an application capability boundary, not an OS process sandbox; arbitrary third-party executable plugins are intentionally not supported.
+
+Dependabot checks Gradle and GitHub Actions dependencies weekly. Pull requests run dependency review, and CodeQL scans the Kotlin/Java application. Permission-gateway unit tests run in the security workflow. See [SECURITY.md](SECURITY.md).
