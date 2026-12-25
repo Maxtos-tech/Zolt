@@ -400,6 +400,8 @@ private fun PluginsDialog(runtime: PluginRuntime, onDismiss: () -> Unit) {
     var selectedAction by remember { mutableStateOf("calculate") }
     var input by remember { mutableStateOf("12 * (4 + 3)") }
     var output by remember { mutableStateOf("") }
+    var auditRefresh by remember { mutableIntStateOf(0) }
+    val auditEvents = remember(auditRefresh) { runtime.auditEvents().takeLast(8).reversed() }
     val plugin = runtime.plugins().first { it.id == selectedPlugin }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Plugin manager") }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -419,6 +421,7 @@ private fun PluginsDialog(runtime: PluginRuntime, onDismiss: () -> Unit) {
                     Checkbox(checked = runtime.isApproved(item.id), onCheckedChange = {
                         runtime.setApproved(item.id, it)
                         output = if (it) "Plugin approved." else "Plugin approval revoked."
+                        auditRefresh++
                     })
                 }
             }
@@ -435,10 +438,19 @@ private fun PluginsDialog(runtime: PluginRuntime, onDismiss: () -> Unit) {
             Button(enabled = runtime.isApproved(selectedPlugin) && input.isNotBlank(), onClick = {
                 val result = runtime.execute(selectedPlugin, selectedAction, input)
                 output = if (result.success) "Result: ${result.output}" else "Error: ${result.output}"
+                auditRefresh++
             }, modifier = Modifier.fillMaxWidth()) { Text("Run plugin action") }
             if (output.isNotBlank()) Text(output, style = MaterialTheme.typography.bodySmall)
-            Text("Approval is stored on this device. Only declared built-in actions are executable.",
+            Text("Approval is stored on this device. Only declared built-in actions are executable; downloaded plugin code is never loaded.",
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Security audit", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                TextButton(onClick = { auditRefresh++ }) { Text("Refresh") }
+            }
+            auditEvents.forEach { event ->
+                Text(java.text.DateFormat.getTimeInstance().format(java.util.Date(event.timestamp)) + " • " + event.pluginId + " • " + event.action + ": " + event.outcome,
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }, confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } })
 }
