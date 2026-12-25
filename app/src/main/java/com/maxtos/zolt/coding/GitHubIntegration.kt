@@ -210,21 +210,20 @@ class GitHubIntegration(private val token: String) {
                 while (entry != null) {
                     entries++
                     require(entries <= MAX_LOG_ENTRIES) { "GitHub log archive contains too many entries." }
-                    if (!entry.isDirectory) {
-                        while (true) {
-                            val count = zip.read(buffer)
-                            if (count < 0) break
-                            expandedBytes += count
-                            require(expandedBytes <= MAX_LOG_EXPANDED_BYTES) {
-                                "GitHub log archive expands beyond the safe viewing limit."
-                            }
-                            if (output.length < 100_000) {
-                                val accepted = minOf(count, 100_000 - output.length)
-                                output.append(String(buffer, 0, accepted, Charsets.UTF_8))
-                            }
+                    val isFileEntry = !entry.isDirectory
+                    while (true) {
+                        val count = zip.read(buffer)
+                        if (count < 0) break
+                        expandedBytes += count
+                        require(expandedBytes <= MAX_LOG_EXPANDED_BYTES) {
+                            "GitHub log archive expands beyond the safe viewing limit."
                         }
-                        if (output.length < 100_000) output.append("\n")
+                        if (isFileEntry && output.length < 100_000) {
+                            val accepted = minOf(count, 100_000 - output.length)
+                            output.append(String(buffer, 0, accepted, Charsets.UTF_8))
+                        }
                     }
+                    if (isFileEntry && output.length < 100_000) output.append("\n")
                     zip.closeEntry()
                     entry = zip.nextEntry
                 }
