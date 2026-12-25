@@ -80,6 +80,37 @@ fun WorkspaceDialog(workspace: ProjectWorkspace, onDismiss: () -> Unit) {
                 path?.let { target ->
                     Text("File: $target")
                     OutlinedTextField(content, { content = it }, label = { Text("File content") }, minLines = 4, maxLines = 9, modifier = Modifier.fillMaxWidth())
+                    val oldLines = before.lines()
+                    val newLines = content.lines()
+                    val removedLines = oldLines.filter { it.isNotBlank() && it !in newLines }.take(8)
+                    val addedLines = newLines.filter { it.isNotBlank() && it !in oldLines }.take(8)
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                    ) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text("CHANGE PREVIEW", style = MaterialTheme.typography.labelSmall,
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary)
+                            if (removedLines.isEmpty() && addedLines.isEmpty()) {
+                                Text("No line changes detected.", style = MaterialTheme.typography.bodySmall)
+                            } else {
+                                removedLines.forEach { line ->
+                                    Text("−  $line", color = MaterialTheme.colorScheme.error,
+                                        style = MaterialTheme.typography.bodySmall, maxLines = 2)
+                                }
+                                addedLines.forEach { line ->
+                                    Text("+  $line", color = MaterialTheme.colorScheme.primary,
+                                        style = MaterialTheme.typography.bodySmall, maxLines = 2)
+                                }
+                                if (oldLines.size > 8 || newLines.size > 8) {
+                                    Text("Preview shows changed lines only (up to 8 each).",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(enabled = content != before && !busy, onClick = { saveConfirm = true }) { Text("Review & save") }
                         OutlinedButton(enabled = !busy, onClick = { undoConfirm = true }) { Text("Undo") }
