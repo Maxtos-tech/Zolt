@@ -330,7 +330,7 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
                             Text(if (localMode) (localModelName ?: "Local model") else model.ifBlank { "Connect a model to start" },
                                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        TextButton(onClick = { if (apiKey.isBlank()) showSettings = true else showLocalAi = true }) { Text(if (apiKey.isBlank()) "Set up AI" else "Local AI") }
+                        TextButton(onClick = { showLocalAi = true }) { Text("Local AI") }
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
