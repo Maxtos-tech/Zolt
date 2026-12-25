@@ -137,8 +137,17 @@ class GitHubIntegration(private val token: String) {
             .put("parents", JSONArray().put(parentSha))
         val commit = request("/repos/$owner/$repo/git/commits", "POST", commitBody)
         val commitSha = commit.getString("sha")
-        request("/repos/$owner/$repo/git/refs/heads/${branch.split('/').joinToString("/") { segment(it) }}",
-            "PATCH", JSONObject().put("sha", commitSha).put("force", false))
+        val refNodeId = ref.getString("node_id")
+        val updateRefQuery = """
+            mutation UpdateZoltRef($input: UpdateRefInput!) {
+              updateRef(input: $input) { ref { name target { oid } } }
+            }
+        """.trimIndent()
+        val variables = JSONObject().put("input", JSONObject()
+            .put("refId", refNodeId).put("oid", commitSha).put("force", false))
+        val update = request("/graphql", "POST",
+            JSONObject().put("query", updateRefQuery).put("variables", variables))
+        require(update.optJSONArray("errors") == null) { "GitHub could not update the branch reference." }
         return commitSha
     }
 
