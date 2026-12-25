@@ -123,6 +123,12 @@ class ProjectWorkspace(context: Context) {
         require(files(project).size < 500) { "Workspace file limit reached." }
         f.parentFile?.mkdirs()
         require(f.createNewFile()) { "Could not create file." }
+        val history = File(projectDir(project), ".zolt-history").apply { mkdirs() }
+        val marker = File(history, "${pathKey(path)}-${System.currentTimeMillis()}.created")
+        if (!marker.createNewFile()) {
+            f.delete()
+            error("Could not record the new-file undo point.")
+        }
     }
 
     fun previewChanges(project: String, operations: List<BuilderFileOperation>): List<BuilderChangePreview> {
