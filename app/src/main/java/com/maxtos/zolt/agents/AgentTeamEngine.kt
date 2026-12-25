@@ -122,7 +122,7 @@ object AgentTeamEngine {
                     break
                 }
                 ready.take(MAX_PARALLEL).map { row ->
-                    async { executeAgent(row, runId, task, apiKey, dao, control, pluginRuntime, approvalMutex, onToolApproval, onProgress) }
+                    async { executeAgent(row, runId, task, trustedEndpoint, apiKey, dao, control, pluginRuntime, approvalMutex, onToolApproval, onProgress) }
                 }.awaitAll().forEach { result ->
                     pending.remove(result.taskId)
                     if (result.status == "completed") {
@@ -164,7 +164,8 @@ object AgentTeamEngine {
     }
 
     private suspend fun executeAgent(
-        initialRow: AgentTaskEntity, runId: String, task: String, apiKey: String, dao: AgentTeamDao,
+        initialRow: AgentTaskEntity, runId: String, task: String, trustedEndpoint: String,
+        apiKey: String, dao: AgentTeamDao,
         control: AgentRunControl, pluginRuntime: PluginRuntime?, approvalMutex: Mutex,
         onToolApproval: suspend (PluginToolRequest) -> Boolean,
         onProgress: (AgentTaskProgress) -> Unit
