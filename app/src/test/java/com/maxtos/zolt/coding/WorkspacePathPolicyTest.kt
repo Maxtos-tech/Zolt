@@ -31,6 +31,13 @@ class WorkspacePathPolicyTest {
         root.deleteRecursively()
     }
 
+    @Test fun rejectsFirebaseAndServiceAccountFiles() {
+        assertTrue(!WorkspacePathPolicy.isSafePath("app/google-services.json", emptySet()))
+        assertTrue(!WorkspacePathPolicy.isSafePath("service-account.json", emptySet()))
+        assertTrue(!WorkspacePathPolicy.isSafePath("keys/firebase-adminsdk-prod.json", emptySet()))
+        assertTrue(!WorkspacePathPolicy.isSafePath("ios/GoogleService-Info.plist", emptySet()))
+    }
+
     @Test fun rejectsSymlinkEscapeWhenSupported() {
         val parent = Files.createTempDirectory("zolt-parent").toFile()
         val root = File(parent, "project").apply { mkdir() }
