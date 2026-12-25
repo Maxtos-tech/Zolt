@@ -247,6 +247,9 @@ class GitHubIntegration(private val token: String) {
         val update = request("/graphql", "POST",
             JSONObject().put("query", updateRefQuery).put("variables", variables))
         require(update.optJSONArray("errors") == null) { "GitHub could not update the branch reference." }
+        require(update.optJSONObject("data")?.optJSONObject("updateRef")?.optJSONObject("ref") != null) {
+            "GitHub did not confirm the branch update."
+        }
         return commitSha
     }
 
