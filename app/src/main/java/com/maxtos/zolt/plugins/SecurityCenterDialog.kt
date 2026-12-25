@@ -15,7 +15,7 @@ fun SecurityCenterDialog(runtime: PluginRuntime, permissionStore: PluginPermissi
     var refresh by remember { mutableIntStateOf(0) }
     val events = remember(refresh) { (runtime.auditEvents().map {
         PermissionHistoryEntry(it.timestamp, it.pluginId, it.action, it.outcome)
-    } + permissionStore.history()).sortedByDescending { it.timestamp }.take(40) }
+    } + permissionStore.history()).sortedByDescending { it.timestamp } }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Security & permissions") },
