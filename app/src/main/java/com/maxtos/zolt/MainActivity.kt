@@ -50,6 +50,7 @@ import com.maxtos.zolt.coding.WorkspaceDialog
 import com.maxtos.zolt.coding.BuilderPlan
 import com.maxtos.zolt.coding.BuilderProtocol
 import com.maxtos.zolt.coding.BuilderPlanDialog
+import com.maxtos.zolt.coding.GitHubDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -128,6 +129,7 @@ private fun ChatScreen() {
     var showLocalAi by rememberSaveable { mutableStateOf(false) }
     var showDocuments by rememberSaveable { mutableStateOf(false) }
     var showWorkspace by rememberSaveable { mutableStateOf(false) }
+    var showGitHub by rememberSaveable { mutableStateOf(false) }
     var localMode by rememberSaveable { mutableStateOf(false) }
     var localModelName by rememberSaveable { mutableStateOf<String?>(null) }
     var sending by remember { mutableStateOf(false) }
@@ -219,8 +221,12 @@ private fun ChatScreen() {
                     OutlinedButton(onClick = { showMemory = true }, modifier = Modifier.weight(1f)) { Text("Memory") }
                     OutlinedButton(onClick = { showDocuments = true }, modifier = Modifier.weight(1f)) { Text("Files") }
                 }
-                OutlinedButton(onClick = { showWorkspace = true }, modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(15.dp)) { Text("＋  Project Workspace  ·  Local") }
+                Row(horizontalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(onClick = { showWorkspace = true }, modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(15.dp)) { Text("Project Workspace") }
+                    OutlinedButton(onClick = { showGitHub = true }, modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(15.dp)) { Text("GitHub") }
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Switch(checked = localMode, onCheckedChange = { localMode = it }, enabled = localAiEngine.isLoaded())
                     Column(Modifier.weight(1f)) {
@@ -358,6 +364,7 @@ private fun ChatScreen() {
 
     if (showMemory) MemoryDialog(memoryRepository, { showMemory = false })
     if (showWorkspace) WorkspaceDialog(projectWorkspace) { showWorkspace = false }
+    if (showGitHub) GitHubDialog(store, projectWorkspace) { showGitHub = false }
     pendingBuilderPlan?.let { plan ->
         BuilderPlanDialog(
             plan = plan,
