@@ -47,8 +47,19 @@ jobs:
       - name: Build debug APK
         run: gradle --no-daemon :app:assembleDebug
 
-      - name: Publish latest APK release
+      - name: Check whether this is still the latest main commit
+        id: latest
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: |
+          git fetch origin main --depth=1
+          if [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ]; then
+            echo "is_latest=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "is_latest=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish latest APK release
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.latest.outputs.is_latest == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
