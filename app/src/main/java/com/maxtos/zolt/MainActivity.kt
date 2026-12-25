@@ -191,6 +191,7 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
     var teamMode by rememberSaveable { mutableStateOf(false) }
     var softwareBuilderMode by rememberSaveable { mutableStateOf(false) }
     var pendingBuilderPlan by remember { mutableStateOf<BuilderPlan?>(null) }
+    var pendingBuilderConversationId by remember { mutableStateOf<String?>(null) }
     var agentStatus by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var activeTask by remember { mutableStateOf<Job?>(null) }
@@ -511,7 +512,10 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
                         val finalText = builderResponse?.displayText?.ifBlank { "I prepared file changes for your review." } ?: answer
                         messages.add(ChatTurn("assistant", finalText))
                         scope.launch { appendChatTurn(context, conversationId, "assistant", finalText) }
-                        if (builderResponse != null) pendingBuilderPlan = builderResponse.plan
+                        if (builderResponse != null) {
+                            pendingBuilderPlan = builderResponse.plan
+                            pendingBuilderConversationId = conversationId
+                        }
                     } catch (e: CancellationException) {
                         error = "Agent task cancelled."
                     } catch (e: Exception) {
@@ -595,11 +599,13 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
             plan = plan,
             workspace = projectWorkspace,
             project = projectWorkspace.activeProject(),
-            onDismiss = { pendingBuilderPlan = null },
+            onDismiss = { pendingBuilderPlan = null; pendingBuilderConversationId = null },
             onApplied = { message ->
+                val conversationId = pendingBuilderConversationId ?: activeChatId
                 pendingBuilderPlan = null
+                pendingBuilderConversationId = null
                 messages.add(ChatTurn("assistant", message))
-                scope.launch { appendChatTurn(context, activeChatId, "assistant", message) }
+                scope.launch { appendChatTurn(context, conversationId, "assistant", message) }
             }
         )
     }
