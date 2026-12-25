@@ -57,15 +57,17 @@ class GitHubSkillImporter(context: Context) {
                     val allowed = lower == "skill.md" || lower.endsWith(".md") || lower.endsWith(".txt") ||
                         lower.endsWith(".json") || lower.endsWith(".yaml") || lower.endsWith(".yml") ||
                         lower.endsWith(".toml")
+                    // Read and account for every entry, including ignored scripts, so a ZIP bomb
+                    // cannot hide decompression work in an entry that we do not install.
+                    val bytes = readBounded(zip, MAX_FILE_BYTES)
+                    expanded += bytes.size
+                    require(expanded <= MAX_ZIP_EXPANDED_BYTES) { "ZIP expands beyond the 2 MB safety limit." }
                     if (allowed) {
-                        val bytes = readBounded(zip, MAX_FILE_BYTES)
-                        expanded += bytes.size
-                        require(expanded <= MAX_ZIP_EXPANDED_BYTES) { "ZIP expands beyond the 2 MB safety limit." }
                         val safePath = parts.joinToString("/")
                         require(!files.containsKey(safePath)) { "ZIP contains duplicate file paths." }
                         files[safePath] = bytes
                     }
-                    // Scripts, executables, binaries and unknown formats are skipped, never run.
+                    // Scripts, executables, binaries and unknown formats are bounded then discarded.
                 }
                 zip.closeEntry()
             }
@@ -118,9 +120,25 @@ class GitHubSkillImporter(context: Context) {
         listImportedSkills().filter { isEnabled(it.fileName) && isReviewed(it.fileName) }.forEach { skill ->
             if (result.length >= maxChars) return@forEach
             val content = runCatching { readSkill(skill.fileName) }.getOrDefault("")
-            val remaining = maxChars - result.length
-            if (remaining > 0) result.append("\n\n--- Untrusted skill reference: ").append(skill.name)
-                .append(" ---\n").append(content.take(remaining))
+            var remaining = maxChars - result.length
+            if (remaining > 0) {
+                result.append("\n\n--- Untrusted skill reference: ").append(skill.name)
+                    .append(" ---\n").append(content.take(remaining))
+                remaining = maxChars - result.length
+            }
+            if (remaining > 0) {
+                val assetRoot = File(skillsDirectory, skill.id)
+                assetRoot.walkTopDown().filter { it.isFile }.forEach { asset ->
+                    if (remaining <= 0) return@forEach
+                    val reference = runCatching { asset.readText(Charsets.UTF_8) }.getOrDefault("")
+                    val chunk = reference.take(minOf(remaining, MAX_REFERENCE_FILE_CHARS))
+                    if (chunk.isNotBlank()) {
+                        result.append("\n\n--- Untrusted skill reference file: ")
+                            .append(asset.name).append(" ---\n").append(chunk)
+                        remaining = maxChars - result.length
+                    }
+                }
+            }
         }
         return result.toString()
     }
@@ -193,5 +211,6 @@ class GitHubSkillImporter(context: Context) {
         private const val MAX_FILE_BYTES = 256 * 1024
         private const val MAX_ZIP_EXPANDED_BYTES = 2 * 1024 * 1024
         private const val MAX_ZIP_ENTRIES = 100
+        private const val MAX_REFERENCE_FILE_CHARS = 3_000
     }
 }
