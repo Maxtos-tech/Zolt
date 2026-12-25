@@ -6,6 +6,23 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.UUID
 
+internal object AgentEndpointPolicy {
+    /** Agent profiles cannot redirect the shared provider credential to another host. */
+    fun resolve(globalEndpoint: String, profileEndpoint: String): String {
+        val trusted = globalEndpoint.trim()
+        require(trusted.startsWith("https://") ||
+            trusted.startsWith("anthropic://") || trusted.startsWith("gemini://") ||
+            trusted.startsWith("http://127.0.0.1") ||
+            trusted.startsWith("http://localhost") ||
+            trusted.startsWith("http://10.0.2.2")) {
+            "Configure a trusted HTTPS provider endpoint in Settings."
+        }
+        // profileEndpoint is intentionally ignored: credentials are only sent to the
+        // endpoint the user configured in global Settings.
+        return trusted
+    }
+}
+
 data class AgentProfile(
     val agentName: String,
     val endpoint: String,
