@@ -1,5 +1,7 @@
 package com.maxtos.zolt.localai
 
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -22,6 +24,7 @@ fun LocalAiDialog(
     onLoaded: (String) -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
     var models by remember { mutableStateOf(store.models()) }
     var selected by remember { mutableStateOf<String?>(null) }
     var status by remember { mutableStateOf("") }
@@ -43,6 +46,9 @@ fun LocalAiDialog(
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Offline local AI") }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Import a .litertlm model file. Once loaded, chat runs on this phone without internet or an API key. CPU mode is selected for safer memory use.")
+            TextButton(onClick = {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://huggingface.co/litert-community/Gemma3-1B-IT")))
+            }) { Text("Get a recommended 1B model") }
             Button(onClick = { picker.launch(arrayOf("*/*")) }, enabled = !busy,
                 modifier = Modifier.fillMaxWidth()) { Text("Import local model") }
             Text("Models stored privately (" + models.size + ")", fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
@@ -55,10 +61,13 @@ fun LocalAiDialog(
                             style = MaterialTheme.typography.labelSmall)
                     }
                     TextButton(onClick = {
-                        if (engine.modelName() == file.name) scope.launch { engine.unload(); status = "Model unloaded." }
-                        store.deleteModel(file)
-                        models = store.models()
-                        if (selected == file.absolutePath) selected = null
+                        scope.launch {
+                            if (engine.modelName() == file.name) engine.unload()
+                            store.deleteModel(file)
+                            models = store.models()
+                            if (selected == file.absolutePath) selected = null
+                            status = "Model deleted."
+                        }
                     }) { Text("Delete") }
                 }
             }
