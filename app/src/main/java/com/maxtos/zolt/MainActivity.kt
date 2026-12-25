@@ -333,7 +333,13 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Switch(checked = localMode, onCheckedChange = { localMode = it; if (it) teamMode = false },
+                    Switch(checked = localMode, onCheckedChange = { enabled ->
+                        localMode = enabled
+                        if (enabled) {
+                            teamMode = false
+                            scope.launch { localAiEngine.resetConversation(messages.toList()) }
+                        }
+                    },
                         enabled = localAiEngine.isLoaded())
                     Column(Modifier.weight(1f)) {
                         Text(if (localMode) "Offline mode" else "Online AI mode",
