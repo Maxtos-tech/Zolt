@@ -16,6 +16,7 @@ data class BuiltInPlugin(
 )
 
 data class PluginRunResult(val success: Boolean, val output: String)
+data class PluginAuditEvent(val timestamp: Long, val pluginId: String, val action: String, val outcome: String)
 
 class PluginRuntime(private val preferences: android.content.SharedPreferences) {
     private val catalog = listOf(
@@ -30,13 +31,42 @@ class PluginRuntime(private val preferences: android.content.SharedPreferences) 
     fun setApproved(id: String, approved: Boolean) {
         require(catalog.any { it.id == id }) { "Unknown plugin." }
         preferences.edit().putBoolean("plugin.approved.$id", approved).apply()
+        recordAudit(id, "permission", if (approved) "approved by user" else "revoked by user")
+    }
+
+    fun auditEvents(): List<PluginAuditEvent> = runCatching {
+        val array = org.json.JSONArray(preferences.getString("plugin.audit", "[]"))
+        (0 until array.length()).map { index ->
+            val item = array.getJSONObject(index)
+            PluginAuditEvent(item.optLong("timestamp"), item.optString("pluginId"), item.optString("action"), item.optString("outcome"))
+        }
+    }.getOrDefault(emptyList())
+
+    @Synchronized
+    private fun recordAudit(pluginId: String, action: String, outcome: String) {
+        val events = org.json.JSONArray()
+        auditEvents().takeLast(99).forEach { event ->
+            events.put(org.json.JSONObject().put("timestamp", event.timestamp).put("pluginId", event.pluginId).put("action", event.action).put("outcome", event.outcome))
+        }
+        events.put(org.json.JSONObject().put("timestamp", System.currentTimeMillis()).put("pluginId", pluginId).put("action", action).put("outcome", outcome.take(300)))
+        preferences.edit().putString("plugin.audit", events.toString()).apply()
     }
 
     fun execute(pluginId: String, action: String, input: String): PluginRunResult {
         val plugin = catalog.firstOrNull { it.id == pluginId }
             ?: return PluginRunResult(false, "Plugin is not installed.")
-        if (!isApproved(pluginId)) return PluginRunResult(false, "Approve this plugin in Plugins before running it.")
-        if (action !in plugin.actions) return PluginRunResult(false, "Action is not declared by this plugin.")
+        if (!isApproved(pluginId)) {
+            recordAudit(pluginId, action, "denied: plugin not approved")
+            return PluginRunResult(false, "Approve this plugin in Plugins before running it.")
+        }
+        if (action !in plugin.actions) {
+            recordAudit(pluginId, action, "denied: action not allow-listed")
+            return PluginRunResult(false, "Action is not declared by this plugin.")
+        }
+        if (input.length > 10_000) {
+            recordAudit(pluginId, action, "denied: input limit exceeded")
+            return PluginRunResult(false, "Plugin input exceeds the 10,000 character safety limit.")
+        }
         return runCatching {
             val output = when (pluginId) {
                 "zolt.calculator" -> calculate(input)
@@ -49,8 +79,12 @@ class PluginRuntime(private val preferences: android.content.SharedPreferences) 
                 }
                 else -> error("No host implementation exists for this plugin.")
             }
-            PluginRunResult(true, output)
-        }.getOrElse { PluginRunResult(false, it.message ?: "Plugin action failed.") }
+            recordAudit(pluginId, action, "completed")
+            PluginRunResult(true, output.take(10_000))
+        }.getOrElse {
+            recordAudit(pluginId, action, "failed: " + (it.message ?: "unknown error"))
+            PluginRunResult(false, it.message ?: "Plugin action failed.")
+        }
     }
 
     // Small recursive-descent parser: arithmetic only; no eval, reflection, or scripting.
