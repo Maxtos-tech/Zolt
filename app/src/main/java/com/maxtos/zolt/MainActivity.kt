@@ -660,6 +660,11 @@ private fun SkillsDialog(importer: GitHubSkillImporter, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var reviewingSkill by remember { mutableStateOf<com.maxtos.zolt.skills.ImportedSkill?>(null) }
+    var url by remember { mutableStateOf("") }
+    var skills by remember { mutableStateOf(importer.listImportedSkills()) }
+    var status by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var skillRefresh by remember { mutableIntStateOf(0) }
     val zipPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
             busy = true
@@ -673,10 +678,6 @@ private fun SkillsDialog(importer: GitHubSkillImporter, onDismiss: () -> Unit) {
             finally { busy = false }
         }
     }
-    var url by remember { mutableStateOf("") }
-    var skills by remember { mutableStateOf(importer.listImportedSkills()) }
-    var status by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("GitHub skills") }, text = {
         Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Import a direct GitHub SKILL.md file URL. Imported instructions are stored locally and are not automatically executed.")
@@ -729,6 +730,7 @@ private fun SkillsDialog(importer: GitHubSkillImporter, onDismiss: () -> Unit) {
                                 Checkbox(checked = importer.isEnabled(skill.fileName),
                                     enabled = importer.isReviewed(skill.fileName), onCheckedChange = {
                                         importer.setEnabled(skill.fileName, it)
+                                        skillRefresh++
                                     })
                                 Text(if (importer.isReviewed(skill.fileName)) "Enable in AI context" else "Review before enabling",
                                     style = MaterialTheme.typography.labelSmall)
