@@ -108,29 +108,39 @@ class GitHubSkillImporter(context: Context) {
         preferences.edit().putBoolean("enabled.$fileName", enabled).apply()
     }
 
-    fun enabledSkillInstructions(maxChars: Int = 12_000): String {
+    fun skillContextPreview(fileName: String, maxChars: Int = MAX_SKILL_CONTEXT_CHARS): String {
+        require(isSafeSkillFileName(fileName)) { "Invalid skill file name." }
+        require(maxChars in 1..MAX_SKILL_CONTEXT_CHARS)
+        val skill = listImportedSkills().firstOrNull { it.fileName == fileName }
+            ?: throw IllegalArgumentException("Skill file not found.")
+        val result = StringBuilder()
+        result.append("--- Untrusted skill reference: ").append(skill.name).append(" ---\n")
+        result.append(readSkill(fileName).take(maxChars - result.length))
+        var remaining = maxChars - result.length
+        if (remaining > 0) {
+            val assetRoot = File(skillsDirectory, skill.id)
+            assetRoot.walkTopDown().filter { it.isFile }.forEach { asset ->
+                if (remaining <= 0) return@forEach
+                val reference = runCatching { asset.readText(Charsets.UTF_8) }.getOrDefault("")
+                val relative = asset.relativeTo(assetRoot).invariantSeparatorsPath
+                val header = "\n\n--- Untrusted skill reference file: $relative ---\n"
+                val room = remaining - header.length
+                if (room > 0) {
+                    result.append(header).append(reference.take(minOf(room, MAX_REFERENCE_FILE_CHARS)))
+                    remaining = maxChars - result.length
+                }
+            }
+        }
+        return result.toString()
+    }
+
+    fun enabledSkillInstructions(maxChars: Int = MAX_SKILL_CONTEXT_CHARS): String {
+        require(maxChars in 1..MAX_SKILL_CONTEXT_CHARS)
         val result = StringBuilder()
         listImportedSkills().filter { isEnabled(it.fileName) && isReviewed(it.fileName) }.forEach { skill ->
-            if (result.length >= maxChars) return@forEach
-            val content = runCatching { readSkill(skill.fileName) }.getOrDefault("")
-            var remaining = maxChars - result.length
-            if (remaining > 0) {
-                result.append("\n\n--- Untrusted skill reference: ").append(skill.name)
-                    .append(" ---\n").append(content.take(remaining))
-                remaining = maxChars - result.length
-            }
-            if (remaining > 0) {
-                val assetRoot = File(skillsDirectory, skill.id)
-                assetRoot.walkTopDown().filter { it.isFile }.forEach { asset ->
-                    if (remaining <= 0) return@forEach
-                    val reference = runCatching { asset.readText(Charsets.UTF_8) }.getOrDefault("")
-                    val chunk = reference.take(minOf(remaining, MAX_REFERENCE_FILE_CHARS))
-                    if (chunk.isNotBlank()) {
-                        result.append("\n\n--- Untrusted skill reference file: ")
-                            .append(asset.name).append(" ---\n").append(chunk)
-                        remaining = maxChars - result.length
-                    }
-                }
+            if (result.length < maxChars) {
+                val preview = skillContextPreview(skill.fileName, maxChars - result.length)
+                if (preview.isNotBlank()) result.append("\n\n").append(preview)
             }
         }
         return result.toString()
@@ -206,5 +216,6 @@ class GitHubSkillImporter(context: Context) {
         private const val MAX_ZIP_ARCHIVE_BYTES = 4 * 1024 * 1024
         private const val MAX_ZIP_ENTRIES = 100
         private const val MAX_REFERENCE_FILE_CHARS = 3_000
+        private const val MAX_SKILL_CONTEXT_CHARS = 7_000
     }
 }
