@@ -161,6 +161,13 @@ object AiApiClient {
                     else "Provider returned HTTP $status. Check model and API key."
                 )
             }
+            val geminiCandidates = if (provider == AiProvider.GEMINI)
+                JSONObject(response).optJSONArray("candidates") else null
+            require(provider != AiProvider.GEMINI || (geminiCandidates?.length() ?: 0) > 0) {
+                val reason = JSONObject(response).optJSONObject("promptFeedback")?.optString("blockReason").orEmpty()
+                if (reason.isNotBlank()) "Gemini blocked this prompt: $reason."
+                else "Gemini returned no candidate response. Check safety settings, model access and prompt size."
+            }
             val answer = when (provider) {
                 AiProvider.OPENAI_COMPATIBLE -> JSONObject(response)
                     .getJSONArray("choices").getJSONObject(0)
@@ -169,10 +176,10 @@ object AiApiClient {
                     (0 until blocks.length()).mapNotNull { blocks.optJSONObject(it)?.optString("text")?.takeIf(String::isNotBlank) }
                         .joinToString("\n")
                 }
-                AiProvider.GEMINI -> JSONObject(response).getJSONArray("candidates").getJSONObject(0)
+                AiProvider.GEMINI -> geminiCandidates!!.getJSONObject(0)
                     .getJSONObject("content").getJSONArray("parts").let { parts ->
                         (0 until parts.length()).mapNotNull { parts.optJSONObject(it)?.optString("text")?.takeIf(String::isNotBlank) }
-                            .joinToString("\\n")
+                            .joinToString("\n")
                     }
             }
             if (answer.isBlank()) throw IllegalStateException("The model returned an empty response.")
