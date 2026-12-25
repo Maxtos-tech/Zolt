@@ -1,0 +1,57 @@
+package com.maxtos.zolt.localai
+
+import android.content.Context
+import android.net.Uri
+import java.io.File
+
+class LocalModelStore(private val context: Context) {
+    private val directory = File(context.filesDir, "local-models").apply { mkdirs() }
+
+    fun models(): List<File> = directory.listFiles()
+        ?.filter { it.isFile && it.extension.equals("litertlm", ignoreCase = true) }
+        ?.sortedBy { it.name.lowercase() } ?: emptyList()
+
+    suspend fun importModel(uri: Uri): File = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val displayName = context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+            ?: "imported-model.litertlm"
+        require(displayName.endsWith(".litertlm", ignoreCase = true)) {
+            "Choose a LiteRT-LM .litertlm model file. GGUF models require the separate llama.cpp runtime."
+        }
+        val safeName = displayName.replace(Regex("[^a-zA-Z0-9._-]"), "_").take(120)
+        val target = File(directory, safeName)
+        val temp = File(directory, "$safeName.part")
+        try {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                temp.outputStream().use { output ->
+                    val buffer = ByteArray(1024 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        total += read
+                        require(total <= MAX_MODEL_BYTES) { "Model file exceeds the 3 GB import limit." }
+                        output.write(buffer, 0, read)
+                    }
+                }
+            } ?: error("Could not open the selected model file.")
+            require(temp.length() > 1024 * 1024) { "The selected model file is too small or empty." }
+            if (target.exists()) target.delete()
+            check(temp.renameTo(target)) { "Could not save the model into Zolt storage." }
+            target
+        } finally {
+            if (temp.exists()) temp.delete()
+        }
+    }
+
+    fun deleteModel(file: File) {
+        val canonical = file.canonicalFile
+        require(canonical.parentFile == directory.canonicalFile) { "Invalid model path." }
+        canonical.delete()
+    }
+
+    fun contains(file: File): Boolean = file.canonicalFile.parentFile == directory.canonicalFile &&
+        file.isFile && file.extension.equals("litertlm", ignoreCase = true)
+
+    companion object { private const val MAX_MODEL_BYTES = 3L * 1024 * 1024 * 1024 }
+}
