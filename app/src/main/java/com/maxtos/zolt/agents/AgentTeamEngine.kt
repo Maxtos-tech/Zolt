@@ -63,8 +63,11 @@ object AgentTeamEngine {
                 delegatedResult = parseDelegation(raw)
                 audit(dao, runId, event = "delegation_parsed", detail = "Accepted ${delegatedResult!!.size} assignments on attempt $managerAttempt.")
                 break
-            } catch (e: CancellationException) { throw e }
-            catch (e: Exception) {
+            } catch (e: CancellationException) {
+                dao.updateRunStatus(runId, "cancelled")
+                audit(dao, runId, event = "run_cancelled", detail = "Cancelled during delegation.")
+                throw e
+            } catch (e: Exception) {
                 managerError = (e.message ?: "Invalid manager response").take(300)
                 audit(dao, runId, event = "delegation_attempt_failed", detail = "Attempt $managerAttempt: $managerError")
             }
