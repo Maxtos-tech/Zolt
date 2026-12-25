@@ -212,6 +212,9 @@ object AgentTeamEngine {
                     audit(dao, runId, row.taskId, row.agentName, if (approved) "approval_granted" else "approval_denied", toolKey)
                     val result = if (approved) runtime!!.execute(request.pluginId, request.action, request.input)
                         else PluginRunResult(false, "Denied: tool is not enabled for this agent, plugin not approved, or user denied.")
+                    audit(dao, runId, row.taskId, row.agentName,
+                        if (result.success) "tool_execution_completed" else "tool_execution_failed",
+                        "$toolKey: ${result.output.take(300)}")
                     answer = answer.replace(toolLine, "").trim() +
                         "\n\nTool outcome (${if (result.success) "success" else "denied/failed"}): ${result.output}"
                 }
