@@ -2,7 +2,7 @@ name: Zolt Security Checks
 
 on:
   push:
-    branches: [ "main", "security-hardening", "review-fixes" ]
+    branches: [ "main", "security-hardening" ]
   pull_request:
   schedule:
     - cron: "23 4 * * 1"
