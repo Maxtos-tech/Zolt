@@ -114,9 +114,11 @@ class GitHubSkillImporter(context: Context) {
         val skill = listImportedSkills().firstOrNull { it.fileName == fileName }
             ?: throw IllegalArgumentException("Skill file not found.")
         val result = StringBuilder()
-        result.append("--- Untrusted skill reference: ").append(skill.name).append(" ---\n")
-        result.append(readSkill(fileName).take(maxChars - result.length))
+        val header = "--- Untrusted skill reference: ${skill.name} ---\n"
+        result.append(header.take(maxChars))
         var remaining = maxChars - result.length
+        if (remaining > 0) result.append(readSkill(fileName).take(remaining))
+        remaining = maxChars - result.length
         if (remaining > 0) {
             val assetRoot = File(skillsDirectory, skill.id)
             assetRoot.walkTopDown().filter { it.isFile }.forEach { asset ->
