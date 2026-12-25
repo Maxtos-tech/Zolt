@@ -137,7 +137,7 @@ fun AgentTeamsDialog(
                     val selectedRun = runs.firstOrNull { it.runId == selectedRunId }
                     if (selectedRun != null && selectedRun.status in listOf("failed", "partial", "cancelled", "interrupted")) {
                         OutlinedButton(onClick = { onRetry(selectedRun.task) }, modifier = Modifier.fillMaxWidth()) {
-                            Text("Retry objective in a new run")
+                            Text("Load objective to retry")
                         }
                     }
                     HorizontalDivider()
