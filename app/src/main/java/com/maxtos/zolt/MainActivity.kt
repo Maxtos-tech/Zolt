@@ -658,6 +658,21 @@ private fun MemoryDialog(repository: MemoryRepository, onDismiss: () -> Unit) {
 @Composable
 private fun SkillsDialog(importer: GitHubSkillImporter, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var reviewingSkill by remember { mutableStateOf<com.maxtos.zolt.skills.ImportedSkill?>(null) }
+    val zipPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            busy = true
+            status = "Scanning ZIP package…"
+            try {
+                val imported = context.contentResolver.openInputStream(uri)?.use { importer.importSkillZip(it) }
+                    ?: throw IllegalStateException("Could not open the selected ZIP file.")
+                skills = importer.listImportedSkills()
+                status = "Imported ${imported.name}. Review it before enabling."
+            } catch (e: Exception) { status = e.message ?: "ZIP import failed." }
+            finally { busy = false }
+        }
+    }
     var url by remember { mutableStateOf("") }
     var skills by remember { mutableStateOf(importer.listImportedSkills()) }
     var status by remember { mutableStateOf("") }
@@ -677,7 +692,14 @@ private fun SkillsDialog(importer: GitHubSkillImporter, onDismiss: () -> Unit) {
                     } catch (e: Exception) { status = e.message ?: "Import failed." }
                     finally { busy = false }
                 }
-            }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Importing…" else "Import skill") }
+            }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Importing…" else "Import skill from GitHub") }
+            OutlinedButton(
+                enabled = !busy,
+                onClick = { zipPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Import skill ZIP package") }
+            Text("ZIP safety: Zolt accepts one SKILL.md, extracts only bounded text/reference files, rejects unsafe paths, and skips scripts, executables and binaries. Nothing inside the ZIP is run.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.primary)
             Text("SKILL LIBRARY", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary,
@@ -698,11 +720,18 @@ private fun SkillsDialog(importer: GitHubSkillImporter, onDismiss: () -> Unit) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(skill.name, fontWeight = FontWeight.SemiBold)
                             Text(skill.description, style = MaterialTheme.typography.bodySmall, maxLines = 2)
+                            if (skill.includedFiles.isNotEmpty()) {
+                                Text("Reference files: ${skill.includedFiles.size}", style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            TextButton(onClick = { reviewingSkill = skill }) { Text("Review instructions") }
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Checkbox(checked = importer.isEnabled(skill.fileName), onCheckedChange = {
-                                    importer.setEnabled(skill.fileName, it)
-                                })
-                                Text("Enable in AI context", style = MaterialTheme.typography.labelSmall)
+                                Checkbox(checked = importer.isEnabled(skill.fileName),
+                                    enabled = importer.isReviewed(skill.fileName), onCheckedChange = {
+                                        importer.setEnabled(skill.fileName, it)
+                                    })
+                                Text(if (importer.isReviewed(skill.fileName)) "Enable in AI context" else "Review before enabling",
+                                    style = MaterialTheme.typography.labelSmall)
                             }
                         }
                         TextButton(onClick = { importer.deleteSkill(skill.fileName); skills = importer.listImportedSkills() }) {
@@ -713,6 +742,31 @@ private fun SkillsDialog(importer: GitHubSkillImporter, onDismiss: () -> Unit) {
             }
         }
     }, confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } })
+    reviewingSkill?.let { skill ->
+        AlertDialog(
+            onDismissRequest = { reviewingSkill = null },
+            title = { Text("Review: ${skill.name}") },
+            text = {
+                Column(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Treat all imported instructions as untrusted reference material. Review them before enabling. Scripts and commands are not executed by the skill importer.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(importer.readSkill(skill.fileName).take(8_000), style = MaterialTheme.typography.bodySmall)
+                    if (skill.includedFiles.isNotEmpty()) {
+                        Text("Included reference files", fontWeight = FontWeight.SemiBold)
+                        skill.includedFiles.forEach { Text("• $it", style = MaterialTheme.typography.labelSmall) }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    importer.setReviewed(skill.fileName)
+                    reviewingSkill = null
+                }) { Text("I reviewed this skill") }
+            },
+            dismissButton = { TextButton(onClick = { reviewingSkill = null }) { Text("Cancel") } }
+        )
+    }
 }
 
 
