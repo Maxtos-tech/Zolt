@@ -113,3 +113,22 @@ Zolt can work entirely with local projects or connect to a user's own GitHub acc
 - Trigger an existing repository workflow that supports `workflow_dispatch`, refresh recent run status, inspect jobs, and view bounded job logs. This runs on GitHub-hosted runners; the workflow's own code, permissions, and configured secrets remain under the repository owner's control.
 
 The GitHub sync intentionally supports text/source projects. Binary assets, Git LFS, submodules, and automatic build-error repair are not supported yet. A selected workflow must include a `workflow_dispatch` trigger; Zolt never silently starts a remote workflow. Do not grant broad organization access or use a personal classic token when a fine-grained token is sufficient.
+
+
+## Agent Teams orchestration
+
+Agent Teams now uses a Room-backed task board. Runs, delegated tasks, dependencies, agent messages, approval decisions, and audit events are stored locally and remain available in the Agent Teams workspace after a run finishes or the app restarts.
+
+- Dependency-aware scheduling: Researcher → Planner → Builder and Security → Tester. Independent ready tasks can run concurrently (up to three); downstream tasks wait for their prerequisites.
+- Independent profiles: configure each agent's provider endpoint, model, permitted built-in tools, and automatic retry count.
+- Individual progress: inspect each agent's state, progress, attempts, output, and last error.
+- Controls: pause at task/retry checkpoints, resume, cancel the active coroutine, and reassign queued work to another configured agent.
+- Recovery: transient provider, empty-output, and malformed tool-response failures are retried according to each agent's retry setting. Invalid or incomplete manager delegation falls back to deterministic role assignments.
+- Communication: agent messages and prerequisite findings are persisted and supplied to downstream agents as untrusted reference context.
+- Approval queue and audit: every tool request is recorded; tools must be enabled for that agent, the plugin must be approved in Plugins, and the user must approve each invocation. Decisions and outcomes are audited.
+
+Safety and scope:
+- Agent tool access is restricted to the built-in calculator and text tools currently registered by Zolt. This is not arbitrary shell, file-system, browser, or unrestricted network access.
+- Pause takes effect at safe scheduling/retry checkpoints; an in-flight provider request is not forcibly paused. Cancel stops the active run.
+- Reassignments apply to queued tasks, not a task already executing.
+- Historical task state is persisted, but a process interrupted by Android force-stop does not resume an in-flight network request automatically. The saved run remains inspectable and can be retried as a new run.
