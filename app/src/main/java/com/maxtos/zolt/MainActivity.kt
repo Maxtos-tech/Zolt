@@ -656,7 +656,7 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
                     activeChatId = java.util.UUID.randomUUID().toString()
                     messages.clear()
                     dao.saveSession(ChatSessionEntity(activeChatId, "New chat"))
-                    if (localAiEngine.isLoaded()) localAiEngine.resetConversation()
+                    resetLocalChat()
                     chatSessions = dao.getSessions()
                 }
             }
@@ -668,7 +668,7 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
         onDismiss = { showLocalAi = false }, onLoaded = { name ->
             localModelName = name
             localMode = true
-            scope.launch { localAiEngine.resetConversation(messages.toList()) }
+            scope.launch { resetLocalChat(messages.toList()) }
         }, onUnloaded = {
             localMode = false
             localModelName = null
