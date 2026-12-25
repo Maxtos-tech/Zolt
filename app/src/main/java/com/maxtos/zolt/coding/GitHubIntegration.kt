@@ -31,6 +31,7 @@ class GitHubIntegration(private val token: String) {
         require(token.isNotBlank()) { "Connect a GitHub token first." }
         val connection = (URL(apiRoot + path).openConnection() as HttpURLConnection).apply {
             requestMethod = method
+            instanceFollowRedirects = false
             connectTimeout = 15_000
             readTimeout = 30_000
             setRequestProperty("Accept", "application/vnd.github+json")
@@ -80,6 +81,9 @@ class GitHubIntegration(private val token: String) {
             Regex("""\bgithub_pat_[A-Za-z0-9_]{30,}\b"""),
             Regex("""\bAKIA[0-9A-Z]{16}\b"""),
             Regex("""\bAIza[0-9A-Za-z_-]{30,}\b"""),
+            Regex("""\bsk-[A-Za-z0-9_-]{20,}\b"""),
+            Regex("""\bxapp-[A-Za-z0-9-]{20,}\b"""),
+            Regex("""\bnpm_[A-Za-z0-9]{20,}\b"""),
             Regex("""\bxox[baprs]-[A-Za-z0-9-]{20,}\b"""),
             Regex("""(?i)(?:api[_-]?key|client[_-]?secret|access[_-]?token|refresh[_-]?token|private[_-]?key)\s*[:=]\s*\S{20,}""")
         )
