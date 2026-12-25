@@ -2,7 +2,7 @@ name: Android APK
 
 on:
   push:
-    branches: [ "main", "security-hardening" ]
+    branches: [ "main", "security-hardening", "review-fixes" ]
   pull_request:
   workflow_dispatch:
 
