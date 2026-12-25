@@ -17,6 +17,16 @@ enum class AiProvider { OPENAI_COMPATIBLE, ANTHROPIC, GEMINI }
 object AiApiClient {
     private const val MAX_REQUEST_CHARS = 80_000
 
+    fun isLocalEndpoint(endpoint: String): Boolean = runCatching {
+        URL(endpoint).let { parsed ->
+            parsed.protocol == "http" &&
+                parsed.host.lowercase() in setOf("127.0.0.1", "localhost", "10.0.2.2") &&
+                parsed.userInfo == null
+        }
+    }.getOrDefault(false)
+
+    fun requiresApiKey(endpoint: String): Boolean = !isLocalEndpoint(endpoint)
+
     suspend fun send(
         endpoint: String,
         model: String,
@@ -24,7 +34,6 @@ object AiApiClient {
         history: List<ChatTurn>
     ): String = withContext(Dispatchers.IO) {
         require(model.isNotBlank()) { "Enter a model name in Settings." }
-        require(apiKey.isNotBlank()) { "Add the provider API key in Settings." }
 
         val provider = when {
             endpoint.startsWith("anthropic://") -> AiProvider.ANTHROPIC
@@ -36,19 +45,16 @@ object AiApiClient {
             AiProvider.GEMINI -> "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
             AiProvider.OPENAI_COMPATIBLE -> endpoint
         }
-        val isLocalDevelopmentEndpoint = runCatching {
-            URL(url).let { parsed ->
-                parsed.protocol == "http" &&
-                    parsed.host.lowercase() in setOf("127.0.0.1", "localhost", "10.0.2.2") &&
-                    parsed.userInfo == null
-            }
-        }.getOrDefault(false)
+        val isLocalDevelopmentEndpoint = isLocalEndpoint(url)
         val isSecureHttpsEndpoint = runCatching {
             URL(url).let { parsed -> parsed.protocol == "https" && parsed.host.isNotBlank() && parsed.userInfo == null }
         }.getOrDefault(false)
         require(isSecureHttpsEndpoint ||
             (provider == AiProvider.OPENAI_COMPATIBLE && isLocalDevelopmentEndpoint)) {
             "Use a valid HTTPS endpoint. HTTP is permitted only for exact local development hosts."
+        }
+        require(apiKey.isNotBlank() || (provider == AiProvider.OPENAI_COMPATIBLE && isLocalDevelopmentEndpoint)) {
+            "Add the provider API key in Settings."
         }
 
         val systemTurns = history.filter { it.role == "system" }.takeLast(8)
@@ -111,7 +117,7 @@ object AiApiClient {
             setRequestProperty("Content-Type", "application/json")
             setRequestProperty("Accept", "application/json")
             when (provider) {
-                AiProvider.OPENAI_COMPATIBLE -> setRequestProperty("Authorization", "Bearer $apiKey")
+                AiProvider.OPENAI_COMPATIBLE -> if (apiKey.isNotBlank()) setRequestProperty("Authorization", "Bearer $apiKey")
                 AiProvider.ANTHROPIC -> {
                     setRequestProperty("x-api-key", apiKey)
                     setRequestProperty("anthropic-version", "2023-06-01")
