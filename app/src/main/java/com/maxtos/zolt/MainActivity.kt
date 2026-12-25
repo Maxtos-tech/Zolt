@@ -122,8 +122,8 @@ private fun ChatScreen() {
     val projectWorkspace = remember { ProjectWorkspace(context) }
     val localModelStore = remember { LocalModelStore(context) }
     val localAiEngine = remember { LocalAiEngine(context) }
-    val pluginRuntime = remember { PluginRuntime(context.getSharedPreferences("zolt_plugins", android.content.Context.MODE_PRIVATE)) }
     val permissionStore = remember { PluginPermissionStore(context.getSharedPreferences("zolt_permissions", android.content.Context.MODE_PRIVATE)) }
+    val pluginRuntime = remember { PluginRuntime(context.getSharedPreferences("zolt_plugins", android.content.Context.MODE_PRIVATE), permissionStore) }
     val scope = rememberCoroutineScope()
     val messages = remember { mutableStateListOf<ChatTurn>() }
     LaunchedEffect(Unit) {
