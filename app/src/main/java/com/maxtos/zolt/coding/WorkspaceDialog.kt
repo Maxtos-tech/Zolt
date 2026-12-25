@@ -39,7 +39,7 @@ fun WorkspaceDialog(workspace: ProjectWorkspace, onDismiss: () -> Unit) {
                     scope.launch {
                         try {
                             val p = withContext(Dispatchers.IO) { workspace.createProject(projectName) }
-                            projects = workspace.projects(); project = p.name; files = emptyList(); projectName = ""
+                            projects = workspace.projects(); project = p.name; workspace.setActiveProject(p.name); files = emptyList(); projectName = ""
                             status = "Created in private app storage."
                         } catch (e: Exception) { status = e.message ?: "Create failed." }
                         finally { busy = false }
@@ -47,7 +47,7 @@ fun WorkspaceDialog(workspace: ProjectWorkspace, onDismiss: () -> Unit) {
                 }, modifier = Modifier.fillMaxWidth()) { Text("Create project") }
                 LazyColumn(Modifier.heightIn(max = 220.dp)) {
                     items(projects, key = { it.name }) { p ->
-                        TextButton(onClick = { project = p.name; files = workspace.files(p.name); path = null; status = "Private local workspace." }) {
+                        TextButton(onClick = { project = p.name; workspace.setActiveProject(p.name); files = workspace.files(p.name); path = null; status = "Selected as active Builder project. Private local workspace." }) {
                             Text(p.name)
                         }
                     }
