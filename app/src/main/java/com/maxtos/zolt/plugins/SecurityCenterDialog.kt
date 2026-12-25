@@ -53,7 +53,7 @@ fun SecurityCenterDialog(runtime: PluginRuntime, permissionStore: PluginPermissi
                                         checked = requested && permissionStore.isGranted(plugin.id, capability),
                                         enabled = requested,
                                         onCheckedChange = { granted ->
-                                            permissionStore.setGranted(plugin.id, capability, granted, userConfirmed = true)
+                                            permissionStore.setGranted(plugin.id, capability, granted, userConfirmed = true, requestedCapabilities = plugin.requestedCapabilities)
                                             refresh++
                                         }
                                     )
