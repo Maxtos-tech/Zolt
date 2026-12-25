@@ -48,26 +48,15 @@ class GitHubSkillImporter(context: Context) {
                 val entry = zip.nextEntry ?: break
                 count++
                 require(count <= MAX_ZIP_ENTRIES) { "ZIP contains too many entries (maximum $MAX_ZIP_ENTRIES)." }
-                val entryName = entry.name.replace('\\', '/')
-                require(!entryName.startsWith("/") && !entryName.matches(Regex("^[A-Za-z]:.*"))) {
-                    "ZIP contains an absolute path."
-                }
-                val parts = entryName.trimEnd('/').split('/')
-                require(parts.isNotEmpty() && parts.none { it.isBlank() || it == ".." || it == "." }) {
-                    "ZIP contains an unsafe path."
-                }
+                val safePath = SkillZipPolicy.normalizeEntryName(entry.name)
                 if (!entry.isDirectory) {
-                    val lower = parts.lastOrNull().orEmpty().lowercase()
-                    val allowed = lower == "skill.md" || lower.endsWith(".md") || lower.endsWith(".txt") ||
-                        lower.endsWith(".json") || lower.endsWith(".yaml") || lower.endsWith(".yml") ||
-                        lower.endsWith(".toml")
+                    val allowed = SkillZipPolicy.isInstallableReferenceFile(safePath)
                     // Read and account for every entry, including ignored scripts, so a ZIP bomb
                     // cannot hide decompression work in an entry that we do not install.
                     val bytes = readBounded(zip, MAX_FILE_BYTES)
                     expanded += bytes.size
                     require(expanded <= MAX_ZIP_EXPANDED_BYTES) { "ZIP expands beyond the 2 MB safety limit." }
                     if (allowed) {
-                        val safePath = parts.joinToString("/")
                         require(!files.containsKey(safePath)) { "ZIP contains duplicate file paths." }
                         files[safePath] = bytes
                     }
