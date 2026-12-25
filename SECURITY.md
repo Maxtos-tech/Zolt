@@ -10,7 +10,7 @@
 - Project workspace paths are canonicalized and checked against the project root; sensitive file names and credential extensions are blocked.
 - GitHub tokens are stored locally using AES-GCM with an Android Keystore key. The integration uses the connected user's token, not a shared developer token.
 - GitHub Actions dependencies in the maintained Android/security workflows are pinned to full commit SHAs. The selected upstream commits were checked through GitHub's commit-verification API.
-- CI jobs have bounded execution times and minimal job-level token permissions. Dependency Review, CodeQL, unit tests and weekly Dependabot updates are configured.
+- CI build/test jobs run on fresh GitHub-hosted runners with bounded execution times, read-only job permissions, no project secrets, and checkout credential persistence disabled before repository build scripts run. Dependency Review, CodeQL, unit tests and weekly Dependabot updates are configured.
 
 ## Important limitations — do not treat as solved
 
