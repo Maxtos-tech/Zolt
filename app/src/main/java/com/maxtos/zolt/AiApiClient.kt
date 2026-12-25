@@ -9,6 +9,8 @@ import java.net.URL
 
 data class ChatTurn(val role: String, val content: String)
 
+enum class AiProvider { OPENAI_COMPATIBLE, ANTHROPIC, GEMINI }
+
 object AiApiClient {
     suspend fun send(
         endpoint: String,
@@ -16,30 +18,81 @@ object AiApiClient {
         apiKey: String,
         history: List<ChatTurn>
     ): String = withContext(Dispatchers.IO) {
-        require(endpoint.startsWith("https://") || endpoint.startsWith("http://")) {
-            "Endpoint must start with http:// or https://"
-        }
         require(model.isNotBlank()) { "Enter a model name in Settings." }
+        require(apiKey.isNotBlank()) { "Add the provider API key in Settings." }
 
-        val body = JSONObject().apply {
-            put("model", model)
-            put("messages", JSONArray().apply {
-                history.takeLast(24).forEach { turn ->
-                    put(JSONObject().put("role", turn.role).put("content", turn.content))
-                }
-            })
-            put("temperature", 0.7)
-            put("stream", false)
+        val provider = when {
+            endpoint.startsWith("anthropic://") -> AiProvider.ANTHROPIC
+            endpoint.startsWith("gemini://") -> AiProvider.GEMINI
+            else -> AiProvider.OPENAI_COMPATIBLE
+        }
+        val url = when (provider) {
+            AiProvider.ANTHROPIC -> "https://api.anthropic.com/v1/messages"
+            AiProvider.GEMINI -> "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
+            AiProvider.OPENAI_COMPATIBLE -> endpoint
+        }
+        require(url.startsWith("https://") ||
+            (provider == AiProvider.OPENAI_COMPATIBLE &&
+                (url.startsWith("http://127.0.0.1") || url.startsWith("http://localhost") ||
+                 url.startsWith("http://10.0.2.2")))) {
+            "Use HTTPS. HTTP is permitted only for local development servers."
         }
 
-        val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+        val recent = history.takeLast(24)
+        val body = when (provider) {
+            AiProvider.OPENAI_COMPATIBLE -> JSONObject().apply {
+                put("model", model)
+                put("messages", JSONArray().apply {
+                    recent.forEach { put(JSONObject().put("role", it.role).put("content", it.content)) }
+                })
+                put("temperature", 0.7)
+                put("stream", false)
+            }
+            AiProvider.ANTHROPIC -> JSONObject().apply {
+                put("model", model)
+                put("max_tokens", 2048)
+                put("messages", JSONArray().apply {
+                    recent.filter { it.role != "system" }.forEach {
+                        put(JSONObject().put("role", it.role).put("content", it.content))
+                    }
+                })
+                val systemText = recent.firstOrNull { it.role == "system" }?.content
+                if (!systemText.isNullOrBlank()) put("system", systemText)
+            }
+            AiProvider.GEMINI -> JSONObject().apply {
+                put("contents", JSONArray().apply {
+                    recent.filter { it.role != "system" }.forEach { turn ->
+                        put(JSONObject().put("role", if (turn.role == "assistant") "model" else "user")
+                            .put("parts", JSONArray().put(JSONObject().put("text", turn.content))))
+                    }
+                })
+                val systemText = recent.firstOrNull { it.role == "system" }?.content
+                if (!systemText.isNullOrBlank()) {
+                    put("systemInstruction", JSONObject().put("parts",
+                        JSONArray().put(JSONObject().put("text", systemText))))
+                }
+                put("generationConfig", JSONObject().put("temperature", 0.7).put("maxOutputTokens", 2048))
+            }
+        }
+
+        val requestUrl = if (provider == AiProvider.GEMINI) {
+            "$url?key=" + java.net.URLEncoder.encode(apiKey, "UTF-8")
+        } else url
+        val connection = (URL(requestUrl).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 20_000
             readTimeout = 90_000
             doOutput = true
             setRequestProperty("Content-Type", "application/json")
             setRequestProperty("Accept", "application/json")
-            if (apiKey.isNotBlank()) setRequestProperty("Authorization", "Bearer $apiKey")
+            when (provider) {
+                AiProvider.OPENAI_COMPATIBLE -> setRequestProperty("Authorization", "Bearer $apiKey")
+                AiProvider.ANTHROPIC -> {
+                    setRequestProperty("x-api-key", apiKey)
+                    setRequestProperty("anthropic-version", "2023-06-01")
+                }
+                AiProvider.GEMINI -> Unit
+            }
         }
 
         try {
@@ -49,20 +102,28 @@ object AiApiClient {
             val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
             if (status !in 200..299) {
                 val detail = runCatching {
-                    JSONObject(response).optJSONObject("error")?.optString("message")
+                    val json = JSONObject(response)
+                    json.optJSONObject("error")?.optString("message")
+                        ?: json.optString("message")
                 }.getOrNull().orEmpty()
                 throw IllegalStateException(
                     if (detail.isNotBlank()) "Provider error ($status): $detail"
-                    else "Provider returned HTTP $status. Check endpoint, model and API key."
+                    else "Provider returned HTTP $status. Check model and API key."
                 )
             }
-            val content = JSONObject(response)
-                .getJSONArray("choices")
-                .getJSONObject(0)
-                .getJSONObject("message")
-                .optString("content")
-            if (content.isBlank()) throw IllegalStateException("The model returned an empty response.")
-            content
+            val answer = when (provider) {
+                AiProvider.OPENAI_COMPATIBLE -> JSONObject(response)
+                    .getJSONArray("choices").getJSONObject(0)
+                    .getJSONObject("message").optString("content")
+                AiProvider.ANTHROPIC -> JSONObject(response)
+                    .getJSONArray("content").getJSONObject(0).optString("text")
+                AiProvider.GEMINI -> JSONObject(response)
+                    .getJSONArray("candidates").getJSONObject(0)
+                    .getJSONObject("content").getJSONArray("parts")
+                    .getJSONObject(0).optString("text")
+            }
+            if (answer.isBlank()) throw IllegalStateException("The model returned an empty response.")
+            answer
         } finally {
             connection.disconnect()
         }
