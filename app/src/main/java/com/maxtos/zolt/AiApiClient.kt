@@ -167,7 +167,7 @@ object AiApiClient {
                     .getJSONObject("message").optString("content")
                 AiProvider.ANTHROPIC -> JSONObject(response).getJSONArray("content").let { blocks ->
                     (0 until blocks.length()).mapNotNull { blocks.optJSONObject(it)?.optString("text")?.takeIf(String::isNotBlank) }
-                        .joinToString("\\n")
+                        .joinToString("\n")
                 }
                 AiProvider.GEMINI -> JSONObject(response).getJSONArray("candidates").getJSONObject(0)
                     .getJSONObject("content").getJSONArray("parts").let { parts ->
