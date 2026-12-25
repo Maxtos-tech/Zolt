@@ -34,11 +34,19 @@ object AiApiClient {
             AiProvider.GEMINI -> "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
             AiProvider.OPENAI_COMPATIBLE -> endpoint
         }
-        require(url.startsWith("https://") ||
-            (provider == AiProvider.OPENAI_COMPATIBLE &&
-                (url.startsWith("http://127.0.0.1") || url.startsWith("http://localhost") ||
-                 url.startsWith("http://10.0.2.2")))) {
-            "Use HTTPS. HTTP is permitted only for local development servers."
+        val isLocalDevelopmentEndpoint = runCatching {
+            URL(url).let { parsed ->
+                parsed.protocol == "http" &&
+                    parsed.host.lowercase() in setOf("127.0.0.1", "localhost", "10.0.2.2") &&
+                    parsed.userInfo == null
+            }
+        }.getOrDefault(false)
+        val isSecureHttpsEndpoint = runCatching {
+            URL(url).let { parsed -> parsed.protocol == "https" && parsed.host.isNotBlank() && parsed.userInfo == null }
+        }.getOrDefault(false)
+        require(isSecureHttpsEndpoint ||
+            (provider == AiProvider.OPENAI_COMPATIBLE && isLocalDevelopmentEndpoint)) {
+            "Use a valid HTTPS endpoint. HTTP is permitted only for exact local development hosts."
         }
 
         val recent = history.takeLast(24)
