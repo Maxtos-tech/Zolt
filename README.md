@@ -109,4 +109,7 @@ Zolt can work entirely with local projects or connect to a user's own GitHub acc
 - Review a push confirmation before Zolt creates one Git commit on the selected branch. Protected credential files and hidden folders are excluded; remote-only files are not deleted.
 - GitHub is optional. Each user connects their own account; Zolt does not route user projects through the Maxtos-tech/Zolt repository.
 
-The first GitHub integration intentionally supports text/source projects. Binary assets, Git LFS, submodules, GitHub Actions build execution, build-log retrieval, and automatic build repair are not part of this integration yet. Do not grant broad organization access or use a personal classic token when a fine-grained token is sufficient.
+
+- Trigger an existing repository workflow that supports `workflow_dispatch`, refresh recent run status, inspect jobs, and view bounded job logs. This runs on GitHub-hosted runners; the workflow's own code, permissions, and configured secrets remain under the repository owner's control.
+
+The first GitHub integration intentionally supports text/source projects. Binary assets, Git LFS, submodules, automatic build repair are not part of this integration yet. Do not grant broad organization access or use a personal classic token when a fine-grained token is sufficient.
