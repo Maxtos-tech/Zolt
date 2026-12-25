@@ -188,69 +188,99 @@ private fun ChatScreen() {
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
         Card(
-            modifier = Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), RoundedCornerShape(26.dp)),
+            modifier = Modifier.fillMaxWidth()
+                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.42f), RoundedCornerShape(26.dp)),
             shape = RoundedCornerShape(26.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f))
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f))
         ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
-                        Image(painterResource(R.drawable.zolt_logo), "Zolt logo", Modifier.size(48.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Image(painterResource(R.drawable.zolt_logo), "Zolt logo", Modifier.size(42.dp))
                         Column {
-                            Text("Zolt", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
-                            Text("YOUR HYBRID AI WORKSPACE", style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Zolt", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+                            Text("YOUR AI WORKSPACE", style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing = 1.1.sp)
                         }
                     }
                     TextButton(onClick = { showSettings = true }) { Text("Settings") }
                 }
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = if (isSystemInDarkTheme()) 0.18f else 0.09f)
+                    shape = RoundedCornerShape(15.dp),
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = if (isSystemInDarkTheme()) 0.16f else 0.08f)
                 ) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 11.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Box(Modifier.size(8.dp).background(
-                            if (apiKey.isBlank()) Color(0xFFFFB74D) else Color(0xFF69D99A),
+                            if (localMode && localAiEngine.isLoaded()) Color(0xFF69D99A)
+                            else if (apiKey.isNotBlank()) Color(0xFF69D99A) else Color(0xFFFFB74D),
                             RoundedCornerShape(50)
                         ))
-                        Spacer(Modifier.width(9.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(if (apiKey.isBlank()) "Provider not configured" else "Online provider ready",
-                                style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                            Text(if (apiKey.isBlank()) "Connect a model to start" else model,
+                            Text(
+                                when {
+                                    localMode && localAiEngine.isLoaded() -> "Offline model active"
+                                    apiKey.isNotBlank() -> "Online provider ready"
+                                    else -> "Provider not configured"
+                                },
+                                style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold
+                            )
+                            Text(if (localMode) (localModelName ?: "Local model") else model.ifBlank { "Connect a model to start" },
                                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         TextButton(onClick = { showLocalAi = true }) { Text("Local AI") }
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.fillMaxWidth()) {
-                    FilledTonalButton(onClick = { teamMode = true; showAgentTeams = true }, enabled = !localMode, modifier = Modifier.weight(1f),
+                Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
+                    FilledTonalButton(onClick = { teamMode = true; showAgentTeams = true }, enabled = !localMode,
+                        modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 5.dp, vertical = 9.dp)) {
+                        Text("Agent Teams", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                    }
+                    FilledTonalButton(onClick = { softwareBuilderMode = !softwareBuilderMode },
+                        modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 5.dp, vertical = 9.dp),
                         colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = if (teamMode) MaterialTheme.colorScheme.primary.copy(alpha = 0.24f) else MaterialTheme.colorScheme.surfaceVariant
-                        )) { Text(if (teamMode) "Teams • Configure" else "Agent Teams") }
-                    FilledTonalButton(onClick = { softwareBuilderMode = !softwareBuilderMode }, modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = if (softwareBuilderMode) MaterialTheme.colorScheme.primary.copy(alpha = 0.24f) else MaterialTheme.colorScheme.surfaceVariant
-                        )) { Text(if (softwareBuilderMode) "Builder • ON" else "Builder") }
+                            containerColor = if (softwareBuilderMode) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceVariant
+                        )) { Text(if (softwareBuilderMode) "Builder • ON" else "Builder", style = MaterialTheme.typography.labelMedium, maxLines = 1) }
+                    FilledTonalButton(onClick = { showDocuments = true }, modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 5.dp, vertical = 9.dp)) {
+                        Text("Documents", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                    }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedButton(onClick = { showSkills = true }, modifier = Modifier.weight(1f)) { Text("Skills") }
-                    OutlinedButton(onClick = { showPlugins = true }, modifier = Modifier.weight(1f)) { Text("Plugins") }
-                    OutlinedButton(onClick = { showMemory = true }, modifier = Modifier.weight(1f)) { Text("Memory") }
-                    OutlinedButton(onClick = { showDocuments = true }, modifier = Modifier.weight(1f)) { Text("Files") }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.fillMaxWidth()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
                     OutlinedButton(onClick = { showWorkspace = true }, modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(15.dp)) { Text("Project Workspace") }
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)) {
+                        Text("Builder files", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                    }
+                    OutlinedButton(onClick = { showSkills = true }, modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)) {
+                        Text("Skills", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                    }
+                    OutlinedButton(onClick = { showPlugins = true }, modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)) {
+                        Text("Plugins", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(onClick = { showMemory = true }, modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)) {
+                        Text("Memory", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                    }
+                    OutlinedButton(onClick = { showSecurity = true }, modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)) {
+                        Text("Security", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                    }
                     OutlinedButton(onClick = { showGitHub = true }, modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(15.dp)) { Text("GitHub") }
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)) {
+                        Text("GitHub", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                    }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Switch(checked = localMode, onCheckedChange = { localMode = it; if (it) teamMode = false }, enabled = localAiEngine.isLoaded())
+                    Switch(checked = localMode, onCheckedChange = { localMode = it; if (it) teamMode = false },
+                        enabled = localAiEngine.isLoaded())
                     Column(Modifier.weight(1f)) {
-                        Text(if (localMode) "Offline mode active" else "Online AI mode", style = MaterialTheme.typography.labelLarge)
-                        Text(localModelName ?: "No local model loaded",
+                        Text(if (localMode) "Offline mode" else "Online AI mode",
+                            style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                        Text(if (localAiEngine.isLoaded()) "Local model ready" else "Load a local model to enable offline chat",
                             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
@@ -258,15 +288,30 @@ private fun ChatScreen() {
         }
 
         if (messages.isEmpty()) {
-            Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Your AI workspace", style = MaterialTheme.typography.headlineSmall)
-                Spacer(Modifier.height(8.dp))
-                Text("Connect an AI provider in Settings to start chatting.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(8.dp))
-                Text("Use Skills to import trusted SKILL.md files. Use Memory to manage information you approve.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Card(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
+                    shape = RoundedCornerShape(26.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f))
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(22.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalAlignment = Alignment.Start) {
+                        Text("WELCOME TO ZOLT", style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
+                        Text("Your AI workspace.", style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold)
+                        Text("Chat, build projects, coordinate agents and work with your documents — all from one place.",
+                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+                        Text(if (apiKey.isBlank() && !localAiEngine.isLoaded()) "Connect an AI provider or load a local model to begin."
+                            else "Ready when you are. What would you like to work on?",
+                            style = MaterialTheme.typography.bodySmall)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AssistChip(onClick = { draft = "Help me plan a project" }, label = { Text("Plan a project") })
+                            AssistChip(onClick = { draft = "Explain a difficult topic" }, label = { Text("Learn something") })
+                        }
+                    }
+                }
             }
         } else {
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
