@@ -271,24 +271,31 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
                         }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = {
-                            if (!sending) {
-                                activeChatId = java.util.UUID.randomUUID().toString()
-                                messages.clear()
-                                error = null
-                                draft = ""
-                                scope.launch {
-                                    database.chatMessageDao().saveSession(ChatSessionEntity(activeChatId, "New chat"))
-                                    chatSessions = database.chatMessageDao().getSessions()
-                                }
-                            }
-                        }, enabled = !sending) { Text("New chat") }
-                        TextButton(onClick = {
-                            scope.launch { chatSessions = database.chatMessageDao().getSessions(); showChatHistory = true }
-                        }) { Text("History") }
                         TextButton(onClick = { scope.launch { drawerState.open() } }) { Text("☰") }
                         TextButton(onClick = { showSettings = true }) { Text("Settings") }
                     }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        modifier = Modifier.weight(1f),
+                        enabled = !sending,
+                        onClick = {
+                            activeChatId = java.util.UUID.randomUUID().toString()
+                            messages.clear()
+                            error = null
+                            draft = ""
+                            scope.launch {
+                                database.chatMessageDao().saveSession(ChatSessionEntity(activeChatId, "New chat"))
+                                chatSessions = database.chatMessageDao().getSessions()
+                            }
+                        }
+                    ) { Text("+ New chat") }
+                    OutlinedButton(
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            scope.launch { chatSessions = database.chatMessageDao().getSessions(); showChatHistory = true }
+                        }
+                    ) { Text("Chat history") }
                 }
                 Surface(
                     shape = RoundedCornerShape(15.dp),
