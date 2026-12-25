@@ -77,8 +77,8 @@ class LocalModelStore(private val context: Context) {
     fun deleteModel(file: File) {
         val canonical = file.canonicalFile
         require(canonical.parentFile == directory.canonicalFile) { "Invalid model path." }
-        if (defaultModel()?.name == canonical.name) setDefaultModel(null)
         require(canonical.delete()) { "Could not delete the selected model file." }
+        if (defaultModel()?.name == canonical.name) setDefaultModel(null)
     }
 
     fun contains(file: File): Boolean = file.canonicalFile.parentFile == directory.canonicalFile &&
