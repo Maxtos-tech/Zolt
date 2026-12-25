@@ -96,3 +96,17 @@ Dependabot checks Gradle and GitHub Actions dependencies weekly. Pull requests r
 Open **Project Workspace • Local** to create projects and manage files inside Zolt's app-private storage. Workspace files are not sent to Maxtos-tech or uploaded to any GitHub repository. The first editor milestone supports project creation, file listing, UTF-8 text files up to 1 MB, reviewed saves, and per-file backup/undo. Sensitive paths such as environment files, local build configuration, and signing keys are blocked from the editor. No project code is executed by this workspace.
 
 **Current boundary:** this is the local workspace foundation. AI-generated structured file operations, repository-specific GitHub connection, and remote build/test of a user's own project are not yet wired into the app. GitHub remains optional and any future connection must target the user's own selected repository. The Zolt app's own APK workflow uses read-only permissions for build/test; only the separate release job receives release-write permission.
+
+
+## GitHub & project workspace integration
+
+Zolt can work entirely with local projects or connect to a user's own GitHub account.
+
+- Create and edit projects in Zolt's private app storage without connecting GitHub.
+- Connect GitHub with a **fine-grained personal access token** created by the user. Grant access only to the repositories Zolt should use and set **Contents: Read** for import or **Contents: Read and write** for import plus push.
+- The token is encrypted on-device with Android Keystore and is not added to AI prompts or project files.
+- Browse accessible repositories, choose a branch, and import up to 200 readable text files (up to 1 MB each) into a new local project.
+- Review a push confirmation before Zolt creates one Git commit on the selected branch. Protected credential files and hidden folders are excluded; remote-only files are not deleted.
+- GitHub is optional. Each user connects their own account; Zolt does not route user projects through the Maxtos-tech/Zolt repository.
+
+The first GitHub integration intentionally supports text/source projects. Binary assets, Git LFS, submodules, GitHub Actions build execution, build-log retrieval, and automatic build repair are not part of this integration yet. Do not grant broad organization access or use a personal classic token when a fine-grained token is sufficient.
