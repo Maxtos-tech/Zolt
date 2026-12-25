@@ -392,7 +392,7 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
                         val approvedMemories = memoryRepository.search("").take(30)
                         val memoryContext = approvedMemories.joinToString("\n") { "- ${it.title}: ${it.content}" }
                             .take(10_000)
-                        val skillContext = skillImporter.enabledSkillInstructions(maxChars = 7_000)
+                        val skillContext = withContext(Dispatchers.IO) { skillImporter.enabledSkillInstructions(maxChars = 7_000) }
                         val documentContext = documentRepository.relevantContext(prompt)
                         val builderContext = if (softwareBuilderMode) withContext(Dispatchers.IO) { projectWorkspace.builderContext() } else ""
                         val requestHistory = buildList {
