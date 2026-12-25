@@ -8,8 +8,7 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.zip.ZipInputStream
-import javax.xml.stream.XMLInputFactory
-import javax.xml.stream.XMLStreamConstants
+import org.xmlpull.v1.XmlPullParser
 
 object DocumentContentExtractor {
     fun extract(context: Context, name: String, bytes: ByteArray): String {
@@ -65,18 +64,18 @@ object DocumentContentExtractor {
             }
         }
         val xml = documentXml ?: error("This DOCX file has no main document content.")
-        val factory = XMLInputFactory.newFactory().apply {
-            setProperty(XMLInputFactory.SUPPORT_DTD, false)
-            setProperty("javax.xml.stream.isSupportingExternalEntities", false)
-        }
-        val reader = factory.createXMLStreamReader(ByteArrayInputStream(xml))
+        val parser = android.util.Xml.newPullParser()
+        parser.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false)
+        parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
+        parser.setInput(ByteArrayInputStream(xml), "UTF-8")
         val result = StringBuilder()
-        while (reader.hasNext()) {
-            if (reader.next() == XMLStreamConstants.START_ELEMENT && reader.localName == "t") {
-                result.append(reader.elementText).append(' ')
+        var event = parser.eventType
+        while (event != XmlPullParser.END_DOCUMENT) {
+            if (event == XmlPullParser.START_TAG && parser.name == "t") {
+                result.append(parser.nextText()).append(' ')
             }
+            event = parser.next()
         }
-        reader.close()
         return result.toString()
     }
 }
