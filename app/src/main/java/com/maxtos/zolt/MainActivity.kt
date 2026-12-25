@@ -7,6 +7,12 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -53,8 +59,38 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun ZoltApp() {
     val dark = isSystemInDarkTheme()
-    MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    val purple = Color(0xFFB12CFF)
+    val scheme = if (dark) {
+        darkColorScheme(
+            primary = purple,
+            onPrimary = Color.White,
+            primaryContainer = Color(0xFF35104F),
+            onPrimaryContainer = Color(0xFFF3D9FF),
+            secondary = Color(0xFFCE8BFF),
+            background = Color(0xFF08060B),
+            surface = Color(0xFF121016),
+            surfaceVariant = Color(0xFF1D1922),
+            onSurface = Color(0xFFF7F1FA),
+            onSurfaceVariant = Color(0xFFB8AEBF),
+            outline = Color(0xFF403747)
+        )
+    } else {
+        lightColorScheme(
+            primary = Color(0xFF8316C5),
+            onPrimary = Color.White,
+            primaryContainer = Color(0xFFF0D9FF),
+            onPrimaryContainer = Color(0xFF31004F),
+            secondary = Color(0xFF7420A8),
+            background = Color(0xFFFAF7FC),
+            surface = Color.White,
+            surfaceVariant = Color(0xFFF1EAF5),
+            onSurface = Color(0xFF1B1420),
+            onSurfaceVariant = Color(0xFF655B6D),
+            outline = Color(0xFFD7C9E0)
+        )
+    }
+    MaterialTheme(colorScheme = scheme) {
+        Surface(Modifier.fillMaxSize(), color = scheme.background) {
             ChatScreen()
         }
     }
@@ -114,49 +150,81 @@ private fun ChatScreen() {
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp)) {
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+    Column(
+        Modifier.fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    if (isSystemInDarkTheme()) listOf(Color(0xFF170820), Color(0xFF08060B), Color(0xFF08060B))
+                    else listOf(Color(0xFFF3E7FC), Color(0xFFFAF7FC), Color(0xFFFAF7FC))
+                )
+            )
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+    ) {
+        Card(
+            modifier = Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), RoundedCornerShape(26.dp)),
+            shape = RoundedCornerShape(26.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f))
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Image(painterResource(R.drawable.zolt_logo), "Zolt logo", Modifier.size(42.dp))
-                Column {
-                    Text("Zolt", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                    Text(if (apiKey.isBlank()) "Hybrid AI • Provider not configured" else "Hybrid AI • $model",
-                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                        Image(painterResource(R.drawable.zolt_logo), "Zolt logo", Modifier.size(48.dp))
+                        Column {
+                            Text("Zolt", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
+                            Text("YOUR HYBRID AI WORKSPACE", style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    TextButton(onClick = { showSettings = true }) { Text("Settings") }
+                }
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = if (isSystemInDarkTheme()) 0.18f else 0.09f)
+                ) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(8.dp).background(
+                            if (apiKey.isBlank()) Color(0xFFFFB74D) else Color(0xFF69D99A),
+                            RoundedCornerShape(50)
+                        ))
+                        Spacer(Modifier.width(9.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(if (apiKey.isBlank()) "Provider not configured" else "Online provider ready",
+                                style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                            Text(if (apiKey.isBlank()) "Connect a model to start" else model,
+                                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        TextButton(onClick = { showLocalAi = true }) { Text("Local AI") }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.fillMaxWidth()) {
+                    FilledTonalButton(onClick = { teamMode = !teamMode }, modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = if (teamMode) MaterialTheme.colorScheme.primary.copy(alpha = 0.24f) else MaterialTheme.colorScheme.surfaceVariant
+                        )) { Text(if (teamMode) "Teams • ON" else "Agent Teams") }
+                    FilledTonalButton(onClick = { softwareBuilderMode = !softwareBuilderMode }, modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = if (softwareBuilderMode) MaterialTheme.colorScheme.primary.copy(alpha = 0.24f) else MaterialTheme.colorScheme.surfaceVariant
+                        )) { Text(if (softwareBuilderMode) "Builder • ON" else "Builder") }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(onClick = { showSkills = true }, modifier = Modifier.weight(1f)) { Text("Skills") }
+                    OutlinedButton(onClick = { showPlugins = true }, modifier = Modifier.weight(1f)) { Text("Plugins") }
+                    OutlinedButton(onClick = { showMemory = true }, modifier = Modifier.weight(1f)) { Text("Memory") }
+                    OutlinedButton(onClick = { showDocuments = true }, modifier = Modifier.weight(1f)) { Text("Files") }
+                }
+                OutlinedButton(onClick = { showWorkspace = true }, modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(15.dp)) { Text("＋  Project Workspace  ·  Local") }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Switch(checked = localMode, onCheckedChange = { localMode = it }, enabled = localAiEngine.isLoaded())
+                    Column(Modifier.weight(1f)) {
+                        Text(if (localMode) "Offline mode active" else "Online AI mode", style = MaterialTheme.typography.labelLarge)
+                        Text(localModelName ?: "No local model loaded",
+                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(onClick = { showSettings = true }) { Text("Settings") }
-                TextButton(onClick = { showSkills = true }) { Text("Skills") }
-                TextButton(onClick = { showPlugins = true }) { Text("Plugins") }
-                TextButton(onClick = { showLocalAi = true }) { Text("Local AI") }
-            }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { teamMode = !teamMode }, modifier = Modifier.weight(1f)) {
-                Text(if (teamMode) "Agent Team: ON" else "Agent Team: OFF")
-            }
-            OutlinedButton(onClick = { softwareBuilderMode = !softwareBuilderMode }, modifier = Modifier.weight(1f)) {
-                Text(if (softwareBuilderMode) "Builder: ON" else "Builder")
-            }
-            OutlinedButton(onClick = { showMemory = true }, modifier = Modifier.weight(1f)) { Text("Memory") }
-            OutlinedButton(onClick = { showDocuments = true }, modifier = Modifier.weight(1f)) { Text("Documents") }
-        }
-        Row(Modifier.fillMaxWidth()) {
-            OutlinedButton(onClick = { showWorkspace = true }, modifier = Modifier.fillMaxWidth()) { Text("Project Workspace • Local") }
-        }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Switch(checked = localMode, onCheckedChange = { localMode = it }, enabled = localAiEngine.isLoaded())
-            Column(Modifier.weight(1f)) {
-                Text(if (localMode) "Offline local AI active" else "Online AI mode", style = MaterialTheme.typography.labelMedium)
-                Text(localModelName ?: "No local model loaded", style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        HorizontalDivider(Modifier.padding(vertical = 8.dp))
 
         if (messages.isEmpty()) {
             Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.Center,
