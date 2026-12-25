@@ -1,6 +1,7 @@
 package com.maxtos.zolt.localai
 
 import android.content.Context
+import android.os.Build
 import com.maxtos.zolt.ChatTurn
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Contents
@@ -22,6 +23,12 @@ import kotlinx.coroutines.withContext
  * Offline-first on-device language model host. The model and cache stay in app-private storage.
  * CPU is selected deliberately as the safe baseline for mid-range phones.
  */
+class LocalModelLoadException(
+    val failedStage: String,
+    message: String,
+    cause: Throwable
+) : IllegalStateException(message, cause)
+
 class LocalAiEngine(context: Context, private val pluginRuntime: PluginRuntime) {
     private val appContext = context.applicationContext
     private val mutex = Mutex()
@@ -32,28 +39,35 @@ class LocalAiEngine(context: Context, private val pluginRuntime: PluginRuntime) 
 
     suspend fun load(model: File, systemInstruction: String) = mutex.withLock {
         withContext(Dispatchers.IO) {
-            require(model.isFile && model.extension.equals("litertlm", ignoreCase = true)) {
-                "Select a valid .litertlm model file."
-            }
-            require(model.length() > 1024 * 1024) {
-                "The model file is empty or incomplete (" + model.length() + " bytes)."
-            }
-            val canonicalModel = model.canonicalFile
-            require(canonicalModel.canRead()) { "Zolt cannot read the selected model file." }
-            val cache = appContext.cacheDir
-            check(cache.exists() || cache.mkdirs()) { "Could not create the LiteRT-LM cache directory." }
-            check(cache.isDirectory && cache.canWrite()) {
-                "The LiteRT-LM cache directory is not writable: " + cache.absolutePath
-            }
-
-            unloadInternal()
-
+            var stage = "model file validation"
             var next: Engine? = null
             var initialized = false
-            var stage = "engine creation"
             try {
-                // Match Google's documented minimal Android configuration. Keep the
-                // runtime on CPU and avoid optional sampler overrides during startup.
+                require(model.isFile && model.extension.equals("litertlm", ignoreCase = true)) {
+                    "Select a valid .litertlm model file. Received: ${model.name}"
+                }
+                val modelBytes = model.length()
+                require(modelBytes > 1024 * 1024) {
+                    "The model file is empty or incomplete (${modelBytes} bytes)."
+                }
+                val canonicalModel = model.canonicalFile
+                require(canonicalModel.canRead()) {
+                    "Zolt cannot read the selected model file: ${canonicalModel.absolutePath}"
+                }
+
+                stage = "cache directory preparation"
+                val cache = appContext.cacheDir
+                check(cache.exists() || cache.mkdirs()) {
+                    "Could not create the LiteRT-LM cache directory: ${cache.absolutePath}"
+                }
+                check(cache.isDirectory && cache.canWrite()) {
+                    "The LiteRT-LM cache directory is not writable: ${cache.absolutePath}"
+                }
+
+                stage = "previous model cleanup"
+                unloadInternal()
+
+                stage = "LiteRT-LM engine construction"
                 next = Engine(
                     EngineConfig(
                         modelPath = canonicalModel.absolutePath,
@@ -61,19 +75,19 @@ class LocalAiEngine(context: Context, private val pluginRuntime: PluginRuntime) 
                         cacheDir = cache.absolutePath
                     )
                 )
-                stage = "native engine initialization"
+
+                stage = "native LiteRT-LM engine initialization"
                 next.initialize()
                 initialized = true
 
-                // Use the documented conversation path with only the system instruction.
-                // Runtime defaults are safer than adding custom sampler parameters here.
-                stage = "conversation creation"
+                stage = "conversation creation and offline tool registration"
                 val chat = next.createConversation(
                     ConversationConfig(
                         systemInstruction = Contents.of(systemInstruction.take(16_000)),
                         tools = listOf(tool(ZoltOfflineTools(pluginRuntime)))
                     )
                 )
+
                 engine = next
                 conversation = chat
                 baseSystemInstruction = systemInstruction.take(16_000)
@@ -82,14 +96,24 @@ class LocalAiEngine(context: Context, private val pluginRuntime: PluginRuntime) 
                 // LiteRT-LM requires that an Engine whose initialize() failed is not closed.
                 if (initialized) runCatching { next?.close() }
                 val detail = generateSequence(error as Throwable?) { it.cause }
-                    .take(6)
-                    .joinToString(" <- ") { cause ->
-                        cause.javaClass.simpleName + ": " + (cause.message ?: "(no message)")
+                    .take(8)
+                    .joinToString("\nCaused by: ") { cause ->
+                        cause.javaClass.name + ": " + (cause.message ?: "(no message)")
                     }
-                throw IllegalStateException(
-                    "Local model load failed during " + stage + ". " + detail,
-                    error
-                )
+                val modelPath = runCatching { model.canonicalPath }.getOrDefault(model.absolutePath)
+                val diagnostics = buildString {
+                    append("Failed stage: ").append(stage)
+                    append("\nOriginal error: ").append(error.javaClass.name)
+                    append("\nCause chain: ").append(detail)
+                    append("\nModel: ").append(model.name)
+                    append("\nModel path: ").append(modelPath)
+                    append("\nModel bytes: ").append(runCatching { model.length() }.getOrDefault(-1L))
+                    append("\nModel readable: ").append(runCatching { model.canRead() }.getOrDefault(false))
+                    append("\nAndroid API: ").append(Build.VERSION.SDK_INT)
+                    append("\nCPU ABIs: ").append(Build.SUPPORTED_ABIS.joinToString())
+                    append("\nBackend: CPU")
+                }
+                throw LocalModelLoadException(stage, diagnostics, error)
             }
         }
     }
