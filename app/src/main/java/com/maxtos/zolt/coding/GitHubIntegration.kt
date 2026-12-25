@@ -136,10 +136,21 @@ class GitHubIntegration(private val token: String) {
                 val error = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
                 throw IllegalStateException("GitHub logs request failed ($code): ${error.take(300)}")
             }
-            val bytes = connection.inputStream.use { it.readNBytes(10 * 1024 * 1024 + 1) }
-            require(bytes.size <= 10 * 1024 * 1024) { "Build logs exceed the 10 MB viewing limit." }
+            val bytes = java.io.ByteArrayOutputStream()
+            connection.inputStream.use { input ->
+                val buffer = ByteArray(8192)
+                var total = 0
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    require(total <= 10 * 1024 * 1024) { "Build logs exceed the 10 MB viewing limit." }
+                    bytes.write(buffer, 0, count)
+                }
+            }
+            val archive = bytes.toByteArray()
             val output = StringBuilder()
-            java.util.zip.ZipInputStream(bytes.inputStream()).use { zip ->
+            java.util.zip.ZipInputStream(archive.inputStream()).use { zip ->
                 var entry = zip.nextEntry
                 while (entry != null && output.length < 100_000) {
                     if (!entry.isDirectory) {
