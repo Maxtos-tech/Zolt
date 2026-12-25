@@ -89,6 +89,7 @@ object AiApiClient {
         val requestUrl = url
         val connection = (URL(requestUrl).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
+            instanceFollowRedirects = false
             connectTimeout = 20_000
             readTimeout = 90_000
             doOutput = true
