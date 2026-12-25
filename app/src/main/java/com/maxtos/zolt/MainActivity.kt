@@ -539,7 +539,7 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
                             withContext(Dispatchers.IO) { skillImporter.skillContextPreview(skill.fileName, maxChars = 7_000) }
                         }.orEmpty()
                         val skillContext = listOf(enabledSkillContext, selectedSkillContext)
-                            .filter { it.isNotBlank() }.distinct().joinToString("\\n\\n").take(7_000)
+                            .filter { it.isNotBlank() }.distinct().joinToString("\n\n").take(7_000)
                         val documentContext = documentRepository.relevantContext(prompt)
                         val builderContext = if (softwareBuilderMode) withContext(Dispatchers.IO) { projectWorkspace.builderContext() } else ""
                         val requestHistory = buildList {
