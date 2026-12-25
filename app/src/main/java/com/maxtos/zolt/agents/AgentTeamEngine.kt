@@ -77,6 +77,7 @@ object AgentTeamEngine {
         }
 
         onProgress("Agent Team • ${assignments.size} independent agents working")
+        val approvalMutex = Mutex()
         val outputs = assignments.map { assignment ->
             async {
                 currentCoroutineContext().ensureActive()
@@ -106,7 +107,7 @@ object AgentTeamEngine {
                     val runtime = pluginRuntime
                     answer = if (runtime == null || !runtime.isApproved(request.pluginId)) {
                         "Tool denied: plugin is not installed and approved in Zolt.\nAgent response: ${answer.replace(TOOL_CALL_REGEX, "").trim()}"
-                    } else if (!onToolApproval(request)) {
+                    } else if (!approvalMutex.withLock { onToolApproval(request) }) {
                         "Tool denied by user.\nAgent response: ${answer.replace(TOOL_CALL_REGEX, "").trim()}"
                     } else {
                         val result = runtime.execute(request.pluginId, request.action, request.input)
