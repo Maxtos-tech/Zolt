@@ -341,8 +341,10 @@ private fun ChatScreen() {
             TextButton(onClick = { error = null }) { Text("Dismiss") }
         }
 
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp)
+            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(24.dp))
+            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(24.dp)).padding(6.dp),
+            verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(value = draft, onValueChange = { draft = it }, modifier = Modifier.weight(1f),
                 placeholder = { Text("Message Zolt…") }, shape = RoundedCornerShape(22.dp), maxLines = 5)
             if (sending) TextButton(onClick = { activeTask?.cancel() }) { Text("Cancel") }
