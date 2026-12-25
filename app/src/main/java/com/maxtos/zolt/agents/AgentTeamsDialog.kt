@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.maxtos.zolt.data.AgentApprovalEntity
 import com.maxtos.zolt.data.AgentAuditEntity
+import com.maxtos.zolt.data.AgentAuditEntity
 import com.maxtos.zolt.data.AgentMessageEntity
 import com.maxtos.zolt.data.AgentRunEntity
 import com.maxtos.zolt.data.AgentTaskEntity
@@ -113,6 +114,9 @@ fun AgentTeamsDialog(
                                                             dao.reassignTask(task.taskId, target.name, task.assignment,
                                                                 profile.endpoint, profile.model,
                                                                 JSONArray(profile.enabledTools.sorted()).toString(), profile.maxRetries)
+                                                            dao.addAudit(AgentAuditEntity(runId = task.runId, taskId = task.taskId,
+                                                                agentName = task.agentName, event = "task_reassigned",
+                                                                detail = "Queued task reassigned to ${target.name}."))
                                                         }.onSuccess { notice = "${task.agentName} assigned to ${target.name}." }
                                                          .onFailure { notice = it.message ?: "Could not reassign task." }
                                                     }
