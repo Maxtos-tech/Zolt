@@ -68,6 +68,13 @@ Open **Plugins**, approve a plugin, choose an action, and run it. The current ho
 - Device testing is still required before treating this APK as a production release.
 
 
+## GPT Engineer-style Software Builder
+
+Use **Builder** in the chat controls to switch Zolt into software-engineering mode. Describe an app, feature or bug in plain language. Zolt then follows a prompt-to-project workflow: clarify essential requirements, state assumptions, design the architecture, outline a file tree, generate complete source files, and provide setup/build steps and a verification checklist. Builder guidance is included in online chat, Agent Teams and the configured local model.
+
+This is an original GPT Engineer-inspired workflow, not a bundled copy of the GPT Engineer repository. In this version, generated code is returned in chat using `<<<FILE: relative/path>>>` markers for review and copying. It does not yet write generated files directly into a selected project folder, run a build, or automatically apply code changes. Review generated code before using it; Zolt does not execute generated code.
+
+
 ## Agent Teams, document retrieval and security
 
 ### Independent Agent Teams
