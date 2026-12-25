@@ -60,8 +60,12 @@ fun AgentTeamsDialog(
         text = {
             Column(Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Coordinate specialist agents, review delegated tasks and monitor approvals from one workspace.",
+                Text("How to run a team: choose Agent Teams in the navigation menu, close this panel, then enter your task in the main chat and press Send. The next message will run through Researcher, Planner, Builder, Security and Tester.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (endpoint.isBlank() || model.isBlank()) {
+                    Text("Provider setup required: configure an online endpoint and model in Settings before starting a team run.",
+                        color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
                     listOf(
                         Triple("QUEUED", tasks.count { it.status == "queued" }.toString(), MaterialTheme.colorScheme.secondary),
