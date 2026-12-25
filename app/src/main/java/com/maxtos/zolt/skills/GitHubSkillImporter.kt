@@ -187,6 +187,11 @@ class GitHubSkillImporter(context: Context) {
     private fun normalizeGitHubSkillUrl(value: String): String {
         val parsed = URL(value.trim())
         require(parsed.protocol == "https") { "Only HTTPS GitHub skill URLs are accepted." }
+        require(parsed.host.lowercase() in setOf("github.com", "raw.githubusercontent.com") &&
+            parsed.userInfo == null && parsed.port in listOf(-1, 443) &&
+            parsed.query == null && parsed.ref == null) {
+            "Use a clean HTTPS GitHub URL without credentials, custom ports, query strings or fragments."
+        }
         require(parsed.host == "github.com" || parsed.host == "raw.githubusercontent.com") {
             "Only GitHub skill URLs are supported."
         }
