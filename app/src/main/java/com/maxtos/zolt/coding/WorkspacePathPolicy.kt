@@ -5,7 +5,7 @@ import java.io.File
 /** Pure path boundary policy shared by project reads and writes. */
 internal object WorkspacePathPolicy {
     fun resolveWithin(projectDir: File, rawPath: String, blocked: Set<String>): File {
-        val path = rawPath.trim().replace('\\\\', '/')
+        val path = rawPath.trim().replace('\\', '/')
         require(path.isNotBlank() && path.length <= 240 && !path.startsWith("/") && !path.contains(":")) {
             "Use a relative file path."
         }
@@ -20,7 +20,7 @@ internal object WorkspacePathPolicy {
     }
 
     fun isSafePath(path: String, blocked: Set<String>): Boolean {
-        val parts = path.replace('\\\\', '/').split('/')
+        val parts = path.replace('\\', '/').split('/')
         return parts.none { part ->
             val p = part.lowercase()
             p in blocked || (p.startsWith(".") && p != ".gitignore") ||
