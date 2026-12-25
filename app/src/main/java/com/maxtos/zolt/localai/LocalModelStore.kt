@@ -36,8 +36,15 @@ class LocalModelStore(private val context: Context) {
                 }
             } ?: error("Could not open the selected model file.")
             require(temp.length() > 1024 * 1024) { "The selected model file is too small or empty." }
-            if (target.exists()) target.delete()
-            check(temp.renameTo(target)) { "Could not save the model into Zolt storage." }
+            val backup = File(directory, "$safeName.previous")
+            if (backup.exists()) require(backup.delete()) { "Could not clear the previous model backup." }
+            val hadTarget = target.exists()
+            if (hadTarget) check(target.renameTo(backup)) { "Could not safely replace the existing model." }
+            if (!temp.renameTo(target)) {
+                if (hadTarget) backup.renameTo(target)
+                error("Could not save the model into Zolt storage.")
+            }
+            if (hadTarget) backup.delete()
             target
         } finally {
             if (temp.exists()) temp.delete()
@@ -47,7 +54,7 @@ class LocalModelStore(private val context: Context) {
     fun deleteModel(file: File) {
         val canonical = file.canonicalFile
         require(canonical.parentFile == directory.canonicalFile) { "Invalid model path." }
-        canonical.delete()
+        require(canonical.delete()) { "Could not delete the selected model file." }
     }
 
     fun contains(file: File): Boolean = file.canonicalFile.parentFile == directory.canonicalFile &&
