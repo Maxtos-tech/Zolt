@@ -1,0 +1,216 @@
+package com.maxtos.zolt.agents
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.maxtos.zolt.data.AgentApprovalEntity
+import com.maxtos.zolt.data.AgentAuditEntity
+import com.maxtos.zolt.data.AgentMessageEntity
+import com.maxtos.zolt.data.AgentRunEntity
+import com.maxtos.zolt.data.AgentTaskEntity
+import com.maxtos.zolt.data.AgentTeamDao
+import org.json.JSONArray
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+@Composable
+fun AgentTeamsDialog(
+    dao: AgentTeamDao, profileStore: AgentProfileStore, endpoint: String, model: String,
+    isRunning: Boolean, control: AgentRunControl?, onPause: () -> Unit, onResume: () -> Unit,
+    onCancel: () -> Unit, onRetry: (String) -> Unit, onDismiss: () -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var runs by remember { mutableStateOf<List<AgentRunEntity>>(emptyList()) }
+    var selectedRunId by remember { mutableStateOf<String?>(null) }
+    var tasks by remember { mutableStateOf<List<AgentTaskEntity>>(emptyList()) }
+    var approvals by remember { mutableStateOf<List<AgentApprovalEntity>>(emptyList()) }
+    var messages by remember { mutableStateOf<List<AgentMessageEntity>>(emptyList()) }
+    var audit by remember { mutableStateOf<List<AgentAuditEntity>>(emptyList()) }
+    var editingAgent by remember { mutableStateOf<String?>(null) }
+    var notice by remember { mutableStateOf("") }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            runs = dao.recentRuns()
+            if (selectedRunId == null) selectedRunId = runs.firstOrNull()?.runId
+            val id = selectedRunId
+            if (id != null) {
+                tasks = dao.tasks(id)
+                approvals = dao.approvals(id)
+                messages = dao.messages(id)
+                audit = dao.audit(id, 150)
+            }
+            delay(1200)
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Agent Teams workspace") },
+        text = {
+            Column(Modifier.fillMaxWidth().heightIn(max = 620.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Persistent task board • dependency scheduler • independent agent profiles",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (isRunning) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = if (control?.isPaused() == true) onResume else onPause) {
+                            Text(if (control?.isPaused() == true) "Resume" else "Pause")
+                        }
+                        OutlinedButton(onClick = onCancel) { Text("Cancel run") }
+                    }
+                    Text(if (control?.isPaused() == true) "Run paused. Queued work will wait." else "Run active.",
+                        style = MaterialTheme.typography.labelMedium)
+                }
+                Text("Agent configurations", style = MaterialTheme.typography.titleSmall)
+                AgentTeamEngine.workflow.forEach { step ->
+                    val profile = profileStore.load(step.name, endpoint, model)
+                    Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
+                        Row(Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Column(Modifier.weight(1f)) {
+                                Text(step.name, style = MaterialTheme.typography.titleSmall)
+                                Text("${profile.model} • ${profile.enabledTools.size} tools • ${profile.maxRetries} retries",
+                                    style = MaterialTheme.typography.labelSmall)
+                            }
+                            TextButton(onClick = { editingAgent = step.name }) { Text("Configure") }
+                        }
+                    }
+                }
+                HorizontalDivider()
+                Text("Saved runs", style = MaterialTheme.typography.titleSmall)
+                if (runs.isEmpty()) Text("No Agent Team runs yet.", style = MaterialTheme.typography.bodySmall)
+                runs.forEach { run ->
+                    FilterChip(selected = selectedRunId == run.runId, onClick = { selectedRunId = run.runId },
+                        label = { Text("${run.status.uppercase()} • ${run.task.take(44)}") })
+                }
+                if (selectedRunId != null) {
+                    HorizontalDivider()
+                    Text("Individual agent progress", style = MaterialTheme.typography.titleSmall)
+                    tasks.forEach { task ->
+                        var menuOpen by remember(task.taskId) { mutableStateOf(false) }
+                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
+                            Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(task.agentName + if (task.assignedAgent != task.agentName) " → ${task.assignedAgent}" else "",
+                                            style = MaterialTheme.typography.titleSmall)
+                                        Text("${task.status.uppercase()} • attempt ${task.attempt}/${task.maxRetries + 1}",
+                                            style = MaterialTheme.typography.labelSmall)
+                                    }
+                                    Box {
+                                        TextButton(enabled = task.status == "queued", onClick = { menuOpen = true }) { Text("Assign") }
+                                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                            AgentTeamEngine.workflow.forEach { target ->
+                                                DropdownMenuItem(text = { Text(target.name) }, onClick = {
+                                                    menuOpen = false
+                                                    val profile = profileStore.load(target.name, endpoint, model)
+                                                    scope.launch {
+                                                        runCatching {
+                                                            dao.reassignTask(task.taskId, target.name, task.assignment,
+                                                                profile.endpoint, profile.model,
+                                                                JSONArray(profile.enabledTools.sorted()).toString(), profile.maxRetries)
+                                                        }.onSuccess { notice = "${task.agentName} assigned to ${target.name}." }
+                                                         .onFailure { notice = it.message ?: "Could not reassign task." }
+                                                    }
+                                                })
+                                            }
+                                        }
+                                    }
+                                }
+                                LinearProgressIndicator(progress = task.progress / 100f, modifier = Modifier.fillMaxWidth())
+                                Text("Depends on: " + JSONArray(task.dependenciesJson).let { a ->
+                                    (0 until a.length()).joinToString(", ") { a.optString(it) }.ifBlank { "None" }
+                                }, style = MaterialTheme.typography.labelSmall)
+                                if (task.lastError.isNotBlank()) Text("Last error: ${task.lastError}",
+                                    color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                                if (task.output.isNotBlank()) Text(task.output.take(450), style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                    val selectedRun = runs.firstOrNull { it.runId == selectedRunId }
+                    if (selectedRun != null && selectedRun.status in listOf("failed", "partial", "cancelled")) {
+                        OutlinedButton(onClick = { onRetry(selectedRun.task) }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Retry objective in a new run")
+                        }
+                    }
+                    HorizontalDivider()
+                    Text("Approval queue", style = MaterialTheme.typography.titleSmall)
+                    if (approvals.isEmpty()) Text("No tool approvals recorded.", style = MaterialTheme.typography.bodySmall)
+                    approvals.forEach { approval ->
+                        Text("${approval.status.uppercase()} • ${approval.agentName}: ${approval.pluginId}.${approval.action}\n${approval.input.take(160)}",
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                    HorizontalDivider()
+                    Text("Agent-to-agent messages", style = MaterialTheme.typography.titleSmall)
+                    if (messages.isEmpty()) Text("No agent messages yet.", style = MaterialTheme.typography.bodySmall)
+                    messages.takeLast(20).forEach { message ->
+                        Text("${message.fromAgent} → ${message.toAgent}: ${message.content.take(240)}",
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                    HorizontalDivider()
+                    Text("Audit history", style = MaterialTheme.typography.titleSmall)
+                    audit.forEach { event ->
+                        Text("${event.event} • ${event.agentName.ifBlank { "Manager" }}\n${event.detail}",
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                if (notice.isNotBlank()) Text(notice, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } }
+    )
+
+    editingAgent?.let { name ->
+        AgentProfileEditor(initial = profileStore.load(name, endpoint, model),
+            onDismiss = { editingAgent = null }, onSave = { profile ->
+                profileStore.save(profile)
+                editingAgent = null
+            })
+    }
+}
+
+@Composable
+private fun AgentProfileEditor(initial: AgentProfile, onDismiss: () -> Unit, onSave: (AgentProfile) -> Unit) {
+    var endpoint by remember(initial.agentName) { mutableStateOf(initial.endpoint) }
+    var model by remember(initial.agentName) { mutableStateOf(initial.model) }
+    var retries by remember(initial.agentName) { mutableFloatStateOf(initial.maxRetries.toFloat()) }
+    val availableTools = listOf("zolt.calculator.calculate", "zolt.text.uppercase", "zolt.text.lowercase",
+        "zolt.text.word_count", "zolt.text.reverse")
+    val selected = remember(initial.agentName) { mutableStateListOf<String>().apply { addAll(initial.enabledTools) } }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("${initial.agentName} configuration") },
+        text = {
+            Column(Modifier.fillMaxWidth().heightIn(max = 500.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(endpoint, { endpoint = it }, label = { Text("Provider endpoint") }, singleLine = true)
+                OutlinedTextField(model, { model = it }, label = { Text("Agent model") }, singleLine = true)
+                Text("Automatic retries: ${retries.toInt()}")
+                Slider(value = retries, onValueChange = { retries = it }, valueRange = 0f..4f, steps = 3)
+                Text("Tools enabled for this agent (each use still requires user approval).",
+                    style = MaterialTheme.typography.bodySmall)
+                availableTools.forEach { tool ->
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Checkbox(checked = tool in selected, onCheckedChange = { checked ->
+                            if (checked && tool !in selected) selected.add(tool)
+                            if (!checked) selected.remove(tool)
+                        })
+                        Text(tool, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(enabled = model.isNotBlank() && (endpoint.startsWith("https://") ||
+                endpoint.startsWith("http://127.0.0.1") || endpoint.startsWith("http://localhost") ||
+                endpoint.startsWith("http://10.0.2.2")),
+                onClick = { onSave(initial.copy(endpoint = endpoint.trim(), model = model.trim(),
+                    enabledTools = selected.toSet(), maxRetries = retries.toInt())) }) { Text("Save agent") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
