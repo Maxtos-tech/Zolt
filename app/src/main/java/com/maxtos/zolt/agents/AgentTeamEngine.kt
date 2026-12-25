@@ -59,7 +59,7 @@ object AgentTeamEngine {
             try {
                 val raw = AiApiClient.send(trustedEndpoint, manager.model, apiKey, listOf(
                     ChatTurn("system", "You are Zolt's delegation manager. Return JSON only."),
-                    ChatTurn("user", managerPrompt(task) + if (managerAttempt > 1) "\\nYour previous response was malformed. Return the exact JSON schema only." else "")
+                    ChatTurn("user", managerPrompt(task) + if (managerAttempt > 1) "\nYour previous response was malformed. Return the exact JSON schema only." else "")
                 ))
                 delegatedResult = parseDelegation(raw)
                 audit(dao, runId, event = "delegation_parsed", detail = "Accepted ${delegatedResult!!.size} assignments on attempt $managerAttempt.")
