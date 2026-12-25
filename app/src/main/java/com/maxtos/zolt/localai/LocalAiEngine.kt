@@ -8,9 +8,6 @@ import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.SamplerConfig
-import com.google.ai.edge.litertlm.tool
-import com.maxtos.zolt.plugins.PluginRuntime
-import com.maxtos.zolt.plugins.ZoltOfflineTools
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collect
@@ -25,7 +22,6 @@ import kotlinx.coroutines.withContext
 class LocalAiEngine(context: Context) {
     private val appContext = context.applicationContext
     private val mutex = Mutex()
-    private val pluginRuntime = PluginRuntime(appContext.getSharedPreferences("zolt_plugins", Context.MODE_PRIVATE))
     private var engine: Engine? = null
     private var conversation: Conversation? = null
     private var loadedModel: String? = null
@@ -35,29 +31,43 @@ class LocalAiEngine(context: Context) {
             require(model.isFile && model.extension.equals("litertlm", ignoreCase = true)) {
                 "Select a valid .litertlm model file."
             }
+            require(model.length() > 1024 * 1024) { "The model file is empty or incomplete." }
             unloadInternal()
-            val next = Engine(
-                EngineConfig(
-                    modelPath = model.absolutePath,
-                    backend = Backend.CPU(),
-                    cacheDir = appContext.cacheDir.absolutePath
-                )
-            )
+
+            var next: Engine? = null
+            var initialized = false
+            var stage = "engine creation"
             try {
+                next = Engine(
+                    EngineConfig(
+                        modelPath = model.absolutePath,
+                        backend = Backend.CPU(),
+                        cacheDir = appContext.cacheDir.absolutePath
+                    )
+                )
+                stage = "native engine initialization"
                 next.initialize()
+                initialized = true
+
+                // Keep startup on the standard text-chat path. Optional plugin tool
+                // registration must not prevent a compatible model from loading.
+                stage = "conversation creation"
                 val chat = next.createConversation(
                     ConversationConfig(
                         systemInstruction = Contents.of(systemInstruction.take(16_000)),
-                        samplerConfig = SamplerConfig(temperature = 0.7, topK = 40, topP = 0.95),
-                        tools = listOf(tool(ZoltOfflineTools(pluginRuntime)))
+                        samplerConfig = SamplerConfig(temperature = 0.7, topK = 40, topP = 0.95)
                     )
                 )
                 engine = next
                 conversation = chat
                 loadedModel = model.name
             } catch (error: Throwable) {
-                next.close()
-                throw error
+                // LiteRT-LM requires that an Engine whose initialize() failed is not closed.
+                if (initialized) runCatching { next?.close() }
+                throw IllegalStateException(
+                    "Local model load failed during $stage: ${error.message ?: error.javaClass.simpleName}",
+                    error
+                )
             }
         }
     }
