@@ -449,8 +449,7 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
                 if (teamMode) agentRunControl = AgentRunControl()
                 activeTask = scope.launch {
                     try {
-                        if (!localMode && apiKey.isBlank() && !endpoint.startsWith("http://127.0.0.1") &&
-                            !endpoint.startsWith("http://localhost") && !endpoint.startsWith("http://10.0.2.2")) {
+                        if (!localMode && apiKey.isBlank() && AiApiClient.requiresApiKey(endpoint)) {
                             throw IllegalStateException("Add your provider API key in Settings first.")
                         }
                         val approvedMemories = memoryRepository.search("").take(30)
@@ -584,6 +583,7 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
         profileStore = agentProfileStore,
         endpoint = endpoint,
         model = model,
+        providerReady = apiKey.isNotBlank() || AiApiClient.isLocalEndpoint(endpoint),
         isRunning = sending && teamMode,
         control = agentRunControl,
         onPause = {
