@@ -213,7 +213,11 @@ private fun ChatScreen() {
                             addAll(messages.toList())
                         }
                         val answer = when {
-                            localMode -> localAiEngine.send(if (documentContext.isBlank()) prompt else "Use these retrieved document passages as reference material:\\n$documentContext\\n\\nQuestion: $prompt")
+                            localMode -> localAiEngine.send(buildString {
+                                if (softwareBuilderMode) append(SoftwareBuilder.SYSTEM_PROMPT).append("\\n\\n")
+                                if (documentContext.isNotBlank()) append("Use these retrieved document passages as reference material:\\n").append(documentContext).append("\\n\\n")
+                                append(prompt)
+                            })
                             teamMode -> AgentTeamEngine.run(
                                 buildString {
                                     if (softwareBuilderMode) append(SoftwareBuilder.SYSTEM_PROMPT).append("\\n\\n")
