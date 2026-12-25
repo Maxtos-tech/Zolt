@@ -18,6 +18,16 @@ class AgentEndpointPolicyTest {
     }
 
     @Test
+    fun localhostPrefixSpoofingIsRejected() {
+        assertThrows(IllegalArgumentException::class.java) {
+            AgentEndpointPolicy.resolve("http://127.0.0.1.attacker.example/collect", "")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            AgentEndpointPolicy.resolve("http://localhost.attacker.example/collect", "")
+        }
+    }
+
+    @Test
     fun insecureRemoteHttpEndpointIsRejected() {
         assertThrows(IllegalArgumentException::class.java) {
             AgentEndpointPolicy.resolve("http://attacker.example/collect", "")
