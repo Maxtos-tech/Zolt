@@ -114,19 +114,18 @@ fun LocalAiDialog(
                         onLoaded(file.name)
                     } catch (e: Exception) {
                         loadSucceeded = false
-                        val causes = generateSequence(e as Throwable?) { it.cause }
-                            .take(5)
-                            .joinToString("\n") { cause ->
-                                "${cause.javaClass.simpleName}: ${cause.message ?: "(no message)"}"
-                            }
+                        // Preserve the complete Kotlin/native stack trace. The short cause chain
+                        // often hides the exact LiteRT-LM call that failed on-device.
                         status = buildString {
-                            append("Model load failed. Diagnostic details:\n")
-                            append(causes.ifBlank { e.javaClass.simpleName + ": " + (e.message ?: "No error message") })
+                            append("Model load failed. Full diagnostic details:\n\n")
+                            append(e.stackTraceToString())
                             append("\n\nFile: ").append(file.name)
                             append("\nSize: ").append(file.length()).append(" bytes")
-                            append("\nAndroid: ").append(Build.VERSION.SDK_INT)
-                            append("\nCPU ABI: ").append(Build.SUPPORTED_ABIS.firstOrNull() ?: "unknown")
-                            append("\n\nKeep this screen open and share a screenshot of these details.")
+                            append("\nReadable: ").append(file.canRead())
+                            append("\nAbsolute path: ").append(file.absolutePath)
+                            append("\nAndroid API: ").append(Build.VERSION.SDK_INT)
+                            append("\nCPU ABI: ").append(Build.SUPPORTED_ABIS.joinToString())
+                            append("\n\nKeep this screen open and share the complete diagnostic text.")
                         }
                     } finally { busy = false }
                 }
