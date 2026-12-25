@@ -151,12 +151,13 @@ object AgentTeamEngine {
     }
 
     private suspend fun executeAgent(
-        row: AgentTaskEntity, runId: String, task: String, apiKey: String, dao: AgentTeamDao,
+        initialRow: AgentTaskEntity, runId: String, task: String, apiKey: String, dao: AgentTeamDao,
         control: AgentRunControl, pluginRuntime: PluginRuntime?, approvalMutex: Mutex,
         onToolApproval: suspend (PluginToolRequest) -> Boolean,
         onProgress: (AgentTaskProgress) -> Unit
     ): TaskResult {
-        var attempt = 0
+        val row = dao.tasks(runId).firstOrNull { it.taskId == initialRow.taskId } ?: initialRow
+        var attempt = row.attempt
         var previousError = ""
         val maxAttempts = row.maxRetries.coerceIn(0, 4) + 1
         while (attempt < maxAttempts) {
