@@ -299,13 +299,14 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
                         modifier = Modifier.weight(1f),
                         enabled = chatReady && !sending,
                         onClick = {
-                            activeChatId = java.util.UUID.randomUUID().toString()
+                            val newChatId = java.util.UUID.randomUUID().toString()
+                            activeChatId = newChatId
                             messages.clear()
                             error = null
                             draft = ""
                             scope.launch {
                                 resetLocalChat()
-                                database.chatMessageDao().saveSession(ChatSessionEntity(activeChatId, "New chat"))
+                                database.chatMessageDao().saveSession(ChatSessionEntity(newChatId, "New chat"))
                                 chatSessions = database.chatMessageDao().getSessions()
                             }
                         }
