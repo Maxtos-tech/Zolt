@@ -240,7 +240,105 @@ class GitHubIntegration(private val token: String) {
         val commitSha = commit.getString("sha")
         val refNodeId = ref.getString("node_id")
         val updateRefQuery = """
-            mutation UpdateZoltRef($input: UpdateRefInput!) {
+            mutation UpdateZoltRef(${'
+              updateRef(input: ${' { ref { name target { oid } } }
+            }
+        """.trimIndent()
+        val variables = JSONObject().put("input", JSONObject()
+            .put("refId", refNodeId).put("oid", commitSha).put("force", false))
+        val update = request("/graphql", "POST",
+            JSONObject().put("query", updateRefQuery).put("variables", variables))
+        require(update.optJSONArray("errors") == null) { "GitHub could not update the branch reference." }
+        return commitSha
+    }
+
+    private fun isImportable(rawPath: String): Boolean {
+        val path = rawPath.replace(92.toChar(), '/')
+        if (path.startsWith("/") || path.contains(":") || path.split('/').any { it.isBlank() || it == "." || it == ".." }) return false
+        val blocked = setOf(".env", ".env.local", "local.properties", "keystore.properties", "gradle.properties",
+            ".npmrc", ".pypirc", ".netrc", "credentials.json", "secrets.json", "secrets.properties")
+        val textExtensions = setOf("kt", "java", "kts", "gradle", "xml", "json", "md", "txt", "js", "ts",
+            "tsx", "jsx", "py", "html", "css", "yml", "yaml", "toml", "properties", "sh", "c", "cc",
+            "cpp", "h", "hpp", "swift", "go", "rs", "sql", "dart", "vue", "svelte", "rb", "php")
+        val baseName = path.substringAfterLast('/').lowercase()
+        val extension = baseName.substringAfterLast('.', "")
+        if (extension !in textExtensions && baseName !in setOf("dockerfile", "makefile", "procfile", "license", "notice")) return false
+        return path.split('/').none { part ->
+            val p = part.lowercase()
+            p.startsWith(".") && p != ".gitignore" ||
+                p in blocked || p.contains("secret") || p.contains("credential") ||
+                p.contains("password") || p.contains("token") ||
+                p in setOf("id_rsa", "id_ed25519", "known_hosts") ||
+                listOf(".jks", ".keystore", ".p12", ".pfx", ".pem", ".key", ".asc", ".gpg").any { p.endsWith(it) }
+        }
+    }
+}
+}input: UpdateRefInput!) {
+              updateRef(input: $input) { ref { name target { oid } } }
+            }
+        """.trimIndent()
+        val variables = JSONObject().put("input", JSONObject()
+            .put("refId", refNodeId).put("oid", commitSha).put("force", false))
+        val update = request("/graphql", "POST",
+            JSONObject().put("query", updateRefQuery).put("variables", variables))
+        require(update.optJSONArray("errors") == null) { "GitHub could not update the branch reference." }
+        return commitSha
+    }
+
+    private fun isImportable(rawPath: String): Boolean {
+        val path = rawPath.replace(92.toChar(), '/')
+        if (path.startsWith("/") || path.contains(":") || path.split('/').any { it.isBlank() || it == "." || it == ".." }) return false
+        val blocked = setOf(".env", ".env.local", "local.properties", "keystore.properties", "gradle.properties",
+            ".npmrc", ".pypirc", ".netrc", "credentials.json", "secrets.json", "secrets.properties")
+        val textExtensions = setOf("kt", "java", "kts", "gradle", "xml", "json", "md", "txt", "js", "ts",
+            "tsx", "jsx", "py", "html", "css", "yml", "yaml", "toml", "properties", "sh", "c", "cc",
+            "cpp", "h", "hpp", "swift", "go", "rs", "sql", "dart", "vue", "svelte", "rb", "php")
+        val baseName = path.substringAfterLast('/').lowercase()
+        val extension = baseName.substringAfterLast('.', "")
+        if (extension !in textExtensions && baseName !in setOf("dockerfile", "makefile", "procfile", "license", "notice")) return false
+        return path.split('/').none { part ->
+            val p = part.lowercase()
+            p.startsWith(".") && p != ".gitignore" ||
+                p in blocked || p.contains("secret") || p.contains("credential") ||
+                p.contains("password") || p.contains("token") ||
+                p in setOf("id_rsa", "id_ed25519", "known_hosts") ||
+                listOf(".jks", ".keystore", ".p12", ".pfx", ".pem", ".key", ".asc", ".gpg").any { p.endsWith(it) }
+        }
+    }
+}
+}input) { ref { name target { oid } } }
+            }
+        """.trimIndent()
+        val variables = JSONObject().put("input", JSONObject()
+            .put("refId", refNodeId).put("oid", commitSha).put("force", false))
+        val update = request("/graphql", "POST",
+            JSONObject().put("query", updateRefQuery).put("variables", variables))
+        require(update.optJSONArray("errors") == null) { "GitHub could not update the branch reference." }
+        return commitSha
+    }
+
+    private fun isImportable(rawPath: String): Boolean {
+        val path = rawPath.replace(92.toChar(), '/')
+        if (path.startsWith("/") || path.contains(":") || path.split('/').any { it.isBlank() || it == "." || it == ".." }) return false
+        val blocked = setOf(".env", ".env.local", "local.properties", "keystore.properties", "gradle.properties",
+            ".npmrc", ".pypirc", ".netrc", "credentials.json", "secrets.json", "secrets.properties")
+        val textExtensions = setOf("kt", "java", "kts", "gradle", "xml", "json", "md", "txt", "js", "ts",
+            "tsx", "jsx", "py", "html", "css", "yml", "yaml", "toml", "properties", "sh", "c", "cc",
+            "cpp", "h", "hpp", "swift", "go", "rs", "sql", "dart", "vue", "svelte", "rb", "php")
+        val baseName = path.substringAfterLast('/').lowercase()
+        val extension = baseName.substringAfterLast('.', "")
+        if (extension !in textExtensions && baseName !in setOf("dockerfile", "makefile", "procfile", "license", "notice")) return false
+        return path.split('/').none { part ->
+            val p = part.lowercase()
+            p.startsWith(".") && p != ".gitignore" ||
+                p in blocked || p.contains("secret") || p.contains("credential") ||
+                p.contains("password") || p.contains("token") ||
+                p in setOf("id_rsa", "id_ed25519", "known_hosts") ||
+                listOf(".jks", ".keystore", ".p12", ".pfx", ".pem", ".key", ".asc", ".gpg").any { p.endsWith(it) }
+        }
+    }
+}
+}input: UpdateRefInput!) {
               updateRef(input: $input) { ref { name target { oid } } }
             }
         """.trimIndent()
