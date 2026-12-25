@@ -13,7 +13,7 @@ class ProjectWorkspace(context: Context) {
     private val root = File(context.filesDir, "zolt_projects").apply { mkdirs() }
     private val preferences = context.getSharedPreferences("zolt_workspace", Context.MODE_PRIVATE)
     private val maxBytes = 1_048_576L
-    private val blocked = setOf(".env", ".env.local", "local.properties", "keystore.properties")
+    private val blocked = setOf(".env", ".env.local", "local.properties", "keystore.properties", ".npmrc", ".pypirc", ".netrc", "credentials.json", "secrets.json", "secrets.properties", "gradle.properties")
 
     fun activeProject(): String? = preferences.getString("active_project", null)?.takeIf { name ->
         runCatching { projectDir(name) }.isSuccess
@@ -184,9 +184,12 @@ class ProjectWorkspace(context: Context) {
 
     private fun safePath(path: String): Boolean {
         val parts = path.split('/')
-        return parts.none { p ->
+        return parts.none { part ->
+            val p = part.lowercase()
             p in blocked || (p.startsWith(".") && p != ".gitignore") ||
-                listOf(".jks", ".keystore", ".p12", ".pem", ".key").any { p.endsWith(it, true) }
+                p.contains("secret") || p.contains("credential") || p.contains("password") ||
+                p.contains("token") || p in setOf("id_rsa", "id_ed25519", "known_hosts") ||
+                listOf(".jks", ".keystore", ".p12", ".pfx", ".pem", ".key", ".asc", ".gpg").any { p.endsWith(it) }
         }
     }
 }
