@@ -39,6 +39,8 @@ import com.maxtos.zolt.documents.DocumentRepository
 import com.maxtos.zolt.documents.DocumentsDialog
 import com.maxtos.zolt.skills.GitHubSkillImporter
 import com.maxtos.zolt.coding.SoftwareBuilder
+import com.maxtos.zolt.coding.ProjectWorkspace
+import com.maxtos.zolt.coding.WorkspaceDialog
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -66,6 +68,7 @@ private fun ChatScreen() {
     val memoryRepository = remember { MemoryRepository(database.memoryDao()) }
     val documentRepository = remember { DocumentRepository(context, database.documentDao()) }
     val skillImporter = remember { GitHubSkillImporter(context) }
+    val projectWorkspace = remember { ProjectWorkspace(context) }
     val localModelStore = remember { LocalModelStore(context) }
     val localAiEngine = remember { LocalAiEngine(context) }
     val pluginRuntime = remember { PluginRuntime(context.getSharedPreferences("zolt_plugins", android.content.Context.MODE_PRIVATE)) }
@@ -83,6 +86,7 @@ private fun ChatScreen() {
     var showPlugins by rememberSaveable { mutableStateOf(false) }
     var showLocalAi by rememberSaveable { mutableStateOf(false) }
     var showDocuments by rememberSaveable { mutableStateOf(false) }
+    var showWorkspace by rememberSaveable { mutableStateOf(false) }
     var localMode by rememberSaveable { mutableStateOf(false) }
     var localModelName by rememberSaveable { mutableStateOf<String?>(null) }
     var sending by remember { mutableStateOf(false) }
@@ -140,6 +144,9 @@ private fun ChatScreen() {
             }
             OutlinedButton(onClick = { showMemory = true }, modifier = Modifier.weight(1f)) { Text("Memory") }
             OutlinedButton(onClick = { showDocuments = true }, modifier = Modifier.weight(1f)) { Text("Documents") }
+        }
+        Row(Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { showWorkspace = true }, modifier = Modifier.fillMaxWidth()) { Text("Project Workspace • Local") }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Switch(checked = localMode, onCheckedChange = { localMode = it }, enabled = localAiEngine.isLoaded())
@@ -270,6 +277,7 @@ private fun ChatScreen() {
     }
 
     if (showMemory) MemoryDialog(memoryRepository, { showMemory = false })
+    if (showWorkspace) WorkspaceDialog(projectWorkspace) { showWorkspace = false }
     if (showDocuments) DocumentsDialog(documentRepository, onImport = {
         showDocuments = false
         documentPicker.launch(arrayOf("application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "text/*", "application/json", "application/xml", "application/rtf"))
