@@ -162,6 +162,9 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
     var model by remember { mutableStateOf(store.model()) }
     var apiKey by remember { mutableStateOf(store.readApiKey()) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var providerTestStatus by remember { mutableStateOf("") }
+    var providerTesting by remember { mutableStateOf(false) }
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
     var showMemory by rememberSaveable { mutableStateOf(false) }
     var showSkills by rememberSaveable { mutableStateOf(false) }
     var showPlugins by rememberSaveable { mutableStateOf(false) }
@@ -201,6 +204,37 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
         }
     }
 
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            ModalDrawerSheet(drawerContainerColor = MaterialTheme.colorScheme.surface,
+                modifier = Modifier.widthIn(max = 300.dp)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Zolt", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+                    Text("YOUR AI WORKSPACE", style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing = 1.1.sp)
+                    HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                    @Composable fun drawerItem(label: String, action: () -> Unit) {
+                        NavigationDrawerItem(label = { Text(label) }, selected = false,
+                            onClick = { scope.launch { drawerState.close(); action() } })
+                    }
+                    drawerItem("Chat") { teamMode = false; softwareBuilderMode = false }
+                    drawerItem("Agent Teams") { teamMode = true; showAgentTeams = true }
+                    drawerItem(if (softwareBuilderMode) "Builder • ON" else "Builder") { softwareBuilderMode = !softwareBuilderMode }
+                    drawerItem("Documents") { showDocuments = true }
+                    drawerItem("Builder files") { showWorkspace = true }
+                    drawerItem("Skills") { showSkills = true }
+                    drawerItem("Plugins") { showPlugins = true }
+                    drawerItem("Memory") { showMemory = true }
+                    drawerItem("Security") { showSecurity = true }
+                    drawerItem("GitHub") { showGitHub = true }
+                    drawerItem("Local AI") { showLocalAi = true }
+                    HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                    drawerItem("Settings") { showSettings = true }
+                }
+            }
+        }
+    ) {
     Column(
         Modifier.fillMaxSize()
             .background(
@@ -227,7 +261,10 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
                                 color = MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing = 1.1.sp)
                         }
                     }
-                    TextButton(onClick = { showSettings = true }) { Text("Settings") }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { scope.launch { drawerState.open() } }) { Text("☰") }
+                        TextButton(onClick = { showSettings = true }) { Text("Settings") }
+                    }
                 }
                 Surface(
                     shape = RoundedCornerShape(15.dp),
@@ -252,50 +289,7 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
                             Text(if (localMode) (localModelName ?: "Local model") else model.ifBlank { "Connect a model to start" },
                                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        TextButton(onClick = { showLocalAi = true }) { Text("Local AI") }
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
-                    FilledTonalButton(onClick = { teamMode = true; showAgentTeams = true }, enabled = !localMode,
-                        modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 5.dp, vertical = 9.dp)) {
-                        Text("Agent Teams", style = MaterialTheme.typography.labelMedium, maxLines = 1)
-                    }
-                    FilledTonalButton(onClick = { softwareBuilderMode = !softwareBuilderMode },
-                        modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 5.dp, vertical = 9.dp),
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = if (softwareBuilderMode) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceVariant
-                        )) { Text(if (softwareBuilderMode) "Builder • ON" else "Builder", style = MaterialTheme.typography.labelMedium, maxLines = 1) }
-                    FilledTonalButton(onClick = { showDocuments = true }, modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 5.dp, vertical = 9.dp)) {
-                        Text("Documents", style = MaterialTheme.typography.labelMedium, maxLines = 1)
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedButton(onClick = { showWorkspace = true }, modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)) {
-                        Text("Builder files", style = MaterialTheme.typography.labelMedium, maxLines = 1)
-                    }
-                    OutlinedButton(onClick = { showSkills = true }, modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)) {
-                        Text("Skills", style = MaterialTheme.typography.labelMedium, maxLines = 1)
-                    }
-                    OutlinedButton(onClick = { showPlugins = true }, modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)) {
-                        Text("Plugins", style = MaterialTheme.typography.labelMedium, maxLines = 1)
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedButton(onClick = { showMemory = true }, modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)) {
-                        Text("Memory", style = MaterialTheme.typography.labelMedium, maxLines = 1)
-                    }
-                    OutlinedButton(onClick = { showSecurity = true }, modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)) {
-                        Text("Security", style = MaterialTheme.typography.labelMedium, maxLines = 1)
-                    }
-                    OutlinedButton(onClick = { showGitHub = true }, modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)) {
-                        Text("GitHub", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                        TextButton(onClick = { if (apiKey.isBlank()) showSettings = true else showLocalAi = true }) { Text(if (apiKey.isBlank()) "Set up AI" else "Local AI") }
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -473,12 +467,29 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
         }
     }
 
+    }
+
     if (showSettings) SettingsDialog(
         initialEndpoint = endpoint,
         initialModel = model,
         initialKey = apiKey,
         themeMode = themeMode,
         onThemeModeChange = onThemeModeChange,
+        testStatus = providerTestStatus,
+        testing = providerTesting,
+        onTest = { testEndpoint, testModel, testKey ->
+            providerTesting = true
+            providerTestStatus = "Testing provider connection…"
+            scope.launch {
+                try {
+                    val reply = AiApiClient.send(testEndpoint.trim(), testModel.trim(), testKey.trim(),
+                        listOf(ChatTurn("user", "Reply with the single word OK.")))
+                    providerTestStatus = "Connection successful. Model replied: " + reply.take(100)
+                } catch (e: Exception) {
+                    providerTestStatus = e.message ?: "Connection test failed."
+                } finally { providerTesting = false }
+            }
+        },
         onDismiss = { showSettings = false },
         onSave = { newEndpoint, newModel, newKey ->
             endpoint = newEndpoint.trim()
@@ -486,6 +497,7 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
             apiKey = newKey
             store.saveConfig(endpoint, model)
             store.saveApiKey(apiKey)
+            providerTestStatus = ""
             showSettings = false
         }
     )
@@ -578,6 +590,7 @@ private fun MessageBubble(turn: ChatTurn) {
 private fun SettingsDialog(
     initialEndpoint: String, initialModel: String, initialKey: String,
     themeMode: String, onThemeModeChange: (String) -> Unit,
+    testStatus: String, testing: Boolean, onTest: (String, String, String) -> Unit,
     onDismiss: () -> Unit, onSave: (String, String, String) -> Unit
 ) {
     var endpoint by remember { mutableStateOf(initialEndpoint) }
@@ -601,8 +614,15 @@ private fun SettingsDialog(
             OutlinedTextField(model, { model = it }, label = { Text("Model name") }, singleLine = true)
             OutlinedTextField(key, { key = it }, label = { Text("API key") }, singleLine = true,
                 visualTransformation = PasswordVisualTransformation())
+            Text("For OpenAI use https://api.openai.com/v1/chat/completions with model gpt-4o-mini. Add your own provider API key; selecting a model alone does not activate online AI.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("Keys are encrypted with Android Keystore. Online provider usage may incur charges.",
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedButton(onClick = { onTest(endpoint, model, key) },
+                enabled = !testing && endpoint.isNotBlank() && model.isNotBlank() && key.isNotBlank(),
+                modifier = Modifier.fillMaxWidth()) { Text(if (testing) "Testing…" else "Test provider connection") }
+            if (testStatus.isNotBlank()) Text(testStatus, style = MaterialTheme.typography.bodySmall,
+                color = if (testStatus.startsWith("Connection successful")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
         }
     }, confirmButton = {
         Button(onClick = { onSave(endpoint, model, key) }, enabled = endpoint.isNotBlank() && model.isNotBlank()) { Text("Save") }
