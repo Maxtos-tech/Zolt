@@ -8,6 +8,9 @@ import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.SamplerConfig
+import com.google.ai.edge.litertlm.tool
+import com.maxtos.zolt.plugins.PluginRuntime
+import com.maxtos.zolt.plugins.ZoltOfflineTools
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collect
@@ -22,6 +25,7 @@ import kotlinx.coroutines.withContext
 class LocalAiEngine(context: Context) {
     private val appContext = context.applicationContext
     private val mutex = Mutex()
+    private val pluginRuntime = PluginRuntime(appContext.getSharedPreferences("zolt_plugins", Context.MODE_PRIVATE))
     private var engine: Engine? = null
     private var conversation: Conversation? = null
     private var loadedModel: String? = null
@@ -44,7 +48,8 @@ class LocalAiEngine(context: Context) {
                 val chat = next.createConversation(
                     ConversationConfig(
                         systemInstruction = Contents.of(systemInstruction.take(16_000)),
-                        samplerConfig = SamplerConfig(temperature = 0.7, topK = 40, topP = 0.95)
+                        samplerConfig = SamplerConfig(temperature = 0.7, topK = 40, topP = 0.95),
+                        tools = listOf(tool(ZoltOfflineTools(pluginRuntime)))
                     )
                 )
                 engine = next
