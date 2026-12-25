@@ -40,6 +40,25 @@ fun SecurityCenterDialog(runtime: PluginRuntime, permissionStore: PluginPermissi
                             }
                             Text("Actions: ${plugin.actions.joinToString()}",
                                 style = MaterialTheme.typography.labelSmall)
+                            Text("Per-plugin capability permissions", style = MaterialTheme.typography.labelMedium)
+                            ZoltCapability.entries.forEach { capability ->
+                                val requested = capability in plugin.requestedCapabilities
+                                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(capability.label, style = MaterialTheme.typography.bodySmall)
+                                        Text(if (requested) capability.description else "Not requested by this plugin",
+                                            style = MaterialTheme.typography.labelSmall)
+                                    }
+                                    Switch(
+                                        checked = requested && permissionStore.isGranted(plugin.id, capability),
+                                        enabled = requested,
+                                        onCheckedChange = { granted ->
+                                            permissionStore.setGranted(plugin.id, capability, granted, userConfirmed = true)
+                                            refresh++
+                                        }
+                                    )
+                                }
+                            }
                         }
                     }
                 }
