@@ -146,9 +146,9 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
     val skillImporter = remember { GitHubSkillImporter(context) }
     val projectWorkspace = remember { ProjectWorkspace(context) }
     val localModelStore = remember { LocalModelStore(context) }
-    val localAiEngine = remember { LocalAiEngine(context) }
     val permissionStore = remember { PluginPermissionStore(context.getSharedPreferences("zolt_permissions", android.content.Context.MODE_PRIVATE)) }
     val pluginRuntime = remember { PluginRuntime(context.getSharedPreferences("zolt_plugins", android.content.Context.MODE_PRIVATE), permissionStore) }
+    val localAiEngine = remember(pluginRuntime) { LocalAiEngine(context, pluginRuntime) }
     val scope = rememberCoroutineScope()
     val messages = remember { mutableStateListOf<ChatTurn>() }
     var activeChatId by rememberSaveable { mutableStateOf("legacy") }
