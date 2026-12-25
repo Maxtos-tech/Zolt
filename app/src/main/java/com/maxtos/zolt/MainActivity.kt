@@ -122,7 +122,11 @@ private fun ChatScreen() {
     val pluginRuntime = remember { PluginRuntime(context.getSharedPreferences("zolt_plugins", android.content.Context.MODE_PRIVATE)) }
     val scope = rememberCoroutineScope()
     val messages = remember { mutableStateListOf<ChatTurn>() }
-    LaunchedEffect(Unit) { messages.addAll(loadHistory(context)) }
+    LaunchedEffect(Unit) {
+        agentTeamDao.markInterruptedTasks()
+        agentTeamDao.markInterruptedRuns()
+        messages.addAll(loadHistory(context))
+    }
 
     var draft by rememberSaveable { mutableStateOf("") }
     var endpoint by remember { mutableStateOf(store.endpoint()) }
