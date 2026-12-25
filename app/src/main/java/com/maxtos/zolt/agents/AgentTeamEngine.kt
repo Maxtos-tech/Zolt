@@ -152,16 +152,18 @@ object AgentTeamEngine {
         }
     }.getOrDefault(emptyMap())
 
-    private fun parseToolRequest(raw: String, agent: String): PluginToolRequest? = runCatching {
-        val match = TOOL_CALL_REGEX.find(raw) ?: return null
-        val json = JSONObject(match.groupValues[1])
-        PluginToolRequest(
-            pluginId = json.getString("pluginId"),
-            action = json.getString("action"),
-            input = json.getString("input").take(2000),
-            agentName = agent
-        )
-    }.getOrNull()
+    private fun parseToolRequest(raw: String, agent: String): PluginToolRequest? {
+        return runCatching {
+            val match = TOOL_CALL_REGEX.find(raw) ?: error("No tool request")
+            val json = JSONObject(match.groupValues[1])
+            PluginToolRequest(
+                pluginId = json.getString("pluginId"),
+                action = json.getString("action"),
+                input = json.getString("input").take(2000),
+                agentName = agent
+            )
+        }.getOrNull()
+    }
 
     private val TOOL_CALL_REGEX = Regex("ZOLT_TOOL_CALL:\\s*(\\{[^\\n]*})")
 }
