@@ -239,11 +239,9 @@ class GitHubIntegration(private val token: String) {
         val commit = request("/repos/$owner/$repo/git/commits", "POST", commitBody)
         val commitSha = commit.getString("sha")
         val refNodeId = ref.getString("node_id")
-        val updateRefQuery = """
-            mutation UpdateZoltRef(${'
-              updateRef(input: ${' { ref { name target { oid } } }
-            }
-        """.trimIndent()
+        val updateRefQuery = "mutation UpdateZoltRef(" + '$' +
+            "input: UpdateRefInput!) { updateRef(input: " + '$' +
+            "input) { ref { name target { oid } } } }"
         val variables = JSONObject().put("input", JSONObject()
             .put("refId", refNodeId).put("oid", commitSha).put("force", false))
         val update = request("/graphql", "POST",
