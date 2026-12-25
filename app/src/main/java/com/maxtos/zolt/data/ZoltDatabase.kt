@@ -64,6 +64,7 @@ data class AgentTaskEntity(
     @PrimaryKey val taskId: String,
     val runId: String,
     val agentName: String,
+    val assignedAgent: String = agentName,
     val assignment: String,
     val dependenciesJson: String = "[]",
     val status: String = "queued",
@@ -206,6 +207,9 @@ interface AgentTeamDao {
     @Query("SELECT * FROM agent_audit WHERE runId = :runId ORDER BY createdAt DESC LIMIT :limit")
     suspend fun audit(runId: String, limit: Int = 300): List<AgentAuditEntity>
 
+    @Query("UPDATE agent_tasks SET assignedAgent = :assignedAgent, assignment = :assignment, endpoint = :endpoint, model = :model, enabledToolsJson = :toolsJson, maxRetries = :maxRetries, updatedAt = :now WHERE taskId = :taskId")
+    suspend fun reassignTask(taskId: String, assignedAgent: String, assignment: String, endpoint: String, model: String, toolsJson: String, maxRetries: Int, now: Long = System.currentTimeMillis())
+
     @Query("UPDATE agent_tasks SET status = :status, progress = :progress, output = :output, lastError = :error, attempt = :attempt, updatedAt = :now WHERE taskId = :taskId")
     suspend fun updateTask(taskId: String, status: String, progress: Int, output: String, error: String, attempt: Int, now: Long = System.currentTimeMillis())
 
@@ -246,14 +250,10 @@ abstract class ZoltDatabase : RoomDatabase() {
         private val MIGRATION_3_4 = object : Migration(3, 4) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("CREATE TABLE IF NOT EXISTS agent_runs (runId TEXT NOT NULL PRIMARY KEY, task TEXT NOT NULL, status TEXT NOT NULL, createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL)")
-                db.execSQL("CREATE TABLE IF NOT EXISTS agent_tasks (taskId TEXT NOT NULL PRIMARY KEY, runId TEXT NOT NULL, agentName TEXT NOT NULL, assignment TEXT NOT NULL, dependenciesJson TEXT NOT NULL, status TEXT NOT NULL, progress INTEGER NOT NULL, attempt INTEGER NOT NULL, maxRetries INTEGER NOT NULL, endpoint TEXT NOT NULL, model TEXT NOT NULL, enabledToolsJson TEXT NOT NULL, output TEXT NOT NULL, lastError TEXT NOT NULL, updatedAt INTEGER NOT NULL)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS agent_tasks (taskId TEXT NOT NULL PRIMARY KEY, runId TEXT NOT NULL, agentName TEXT NOT NULL, assignedAgent TEXT NOT NULL, assignment TEXT NOT NULL, dependenciesJson TEXT NOT NULL, status TEXT NOT NULL, progress INTEGER NOT NULL, attempt INTEGER NOT NULL, maxRetries INTEGER NOT NULL, endpoint TEXT NOT NULL, model TEXT NOT NULL, enabledToolsJson TEXT NOT NULL, output TEXT NOT NULL, lastError TEXT NOT NULL, updatedAt INTEGER NOT NULL)")
                 db.execSQL("CREATE TABLE IF NOT EXISTS agent_messages (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, runId TEXT NOT NULL, fromAgent TEXT NOT NULL, toAgent TEXT NOT NULL, content TEXT NOT NULL, createdAt INTEGER NOT NULL)")
                 db.execSQL("CREATE TABLE IF NOT EXISTS agent_approvals (approvalId TEXT NOT NULL PRIMARY KEY, runId TEXT NOT NULL, taskId TEXT NOT NULL, agentName TEXT NOT NULL, pluginId TEXT NOT NULL, action TEXT NOT NULL, input TEXT NOT NULL, status TEXT NOT NULL, createdAt INTEGER NOT NULL, resolvedAt INTEGER NOT NULL)")
                 db.execSQL("CREATE TABLE IF NOT EXISTS agent_audit (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, runId TEXT NOT NULL, taskId TEXT NOT NULL, agentName TEXT NOT NULL, event TEXT NOT NULL, detail TEXT NOT NULL, createdAt INTEGER NOT NULL)")
-                db.execSQL("CREATE INDEX IF NOT EXISTS index_agent_tasks_runId ON agent_tasks(runId)")
-                db.execSQL("CREATE INDEX IF NOT EXISTS index_agent_messages_runId ON agent_messages(runId)")
-                db.execSQL("CREATE INDEX IF NOT EXISTS index_agent_approvals_runId ON agent_approvals(runId)")
-                db.execSQL("CREATE INDEX IF NOT EXISTS index_agent_audit_runId ON agent_audit(runId)")
             }
         }
 
