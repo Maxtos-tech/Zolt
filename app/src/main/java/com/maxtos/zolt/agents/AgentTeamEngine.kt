@@ -214,7 +214,7 @@ object AgentTeamEngine {
                         else PluginRunResult(false, "Denied: tool is not enabled for this agent, plugin not approved, or user denied.")
                     audit(dao, runId, row.taskId, row.agentName,
                         if (result.success) "tool_execution_completed" else "tool_execution_failed",
-                        "$toolKey: ${result.output.take(300)}")
+                        "$toolKey; output_length=${result.output.length}")
                     answer = answer.replace(toolLine, "").trim() +
                         "\n\nTool outcome (${if (result.success) "success" else "denied/failed"}): ${result.output}"
                 }
