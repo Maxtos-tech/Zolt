@@ -11,12 +11,13 @@ concurrency:
   group: zolt-android-${{ github.ref }}
   cancel-in-progress: true
 
+# Compilation receives read-only repository access. Release publishing is isolated below.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
-    name: Build and publish APK
+    name: Build and verify APK
     runs-on: ubuntu-latest
     steps:
       - name: Check out source
@@ -44,33 +45,11 @@ jobs:
           yes | sdkmanager --licenses
           sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
 
+      - name: Run unit tests
+        run: gradle --no-daemon :app:testDebugUnitTest
+
       - name: Build debug APK
         run: gradle --no-daemon :app:assembleDebug
-
-      - name: Check whether this is still the latest main commit
-        id: latest
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        run: |
-          git fetch origin main --depth=1
-          if [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ]; then
-            echo "is_latest=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "is_latest=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Publish latest APK release
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.latest.outputs.is_latest == 'true'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: latest
-          name: Latest Zolt APK
-          body: |
-            Automatically built debug APK from the latest successful main-branch workflow.
-            This is a testing build, not a production-signed release.
-          files: app/build/outputs/apk/debug/app-debug.apk
-          make_latest: true
-          prerelease: true
-          fail_on_unmatched_files: true
 
       - name: Upload APK workflow artifact
         uses: actions/upload-artifact@v4
@@ -79,3 +58,46 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
+
+  publish:
+    name: Publish latest testing APK
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Check whether this is still the latest main commit
+        id: latest
+        run: |
+          git fetch origin main --depth=1
+          if [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ]; then
+            echo "is_latest=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "is_latest=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Download verified APK artifact
+        if: steps.latest.outputs.is_latest == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: zolt-debug-apk
+          path: release-apk
+
+      - name: Publish latest APK release
+        if: steps.latest.outputs.is_latest == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Latest Zolt APK
+          body: |
+            Automatically built debug APK from the latest successful main-branch workflow.
+            This is a testing build, not a production-signed release.
+          files: release-apk/app-debug.apk
+          make_latest: true
+          prerelease: true
+          fail_on_unmatched_files: true

@@ -89,3 +89,10 @@ Use **Documents** to import PDF, DOCX, TXT, Markdown, CSV, JSON, XML, HTML or RT
 Zolt does not execute downloaded plugin code. Its built-in Calculator and Text tools are fixed host implementations with an allow-list, explicit plugin enablement, action/input limits and a bounded on-device audit log. Agent Team tool requests require an additional one-time user approval. This is an application capability boundary, not an OS process sandbox; arbitrary third-party executable plugins are intentionally not supported.
 
 Dependabot checks Gradle and GitHub Actions dependencies weekly. Pull requests run dependency review, and CodeQL scans the Kotlin/Java application. Permission-gateway unit tests run in the security workflow. See [SECURITY.md](SECURITY.md).
+
+
+## Private local project workspace
+
+Open **Project Workspace • Local** to create projects and manage files inside Zolt's app-private storage. Workspace files are not sent to Maxtos-tech or uploaded to any GitHub repository. The first editor milestone supports project creation, file listing, UTF-8 text files up to 1 MB, reviewed saves, and per-file backup/undo. Sensitive paths such as environment files, local build configuration, and signing keys are blocked from the editor. No project code is executed by this workspace.
+
+**Current boundary:** this is the local workspace foundation. AI-generated structured file operations, repository-specific GitHub connection, and remote build/test of a user's own project are not yet wired into the app. GitHub remains optional and any future connection must target the user's own selected repository. The Zolt app's own APK workflow uses read-only permissions for build/test; only the separate release job receives release-write permission.
