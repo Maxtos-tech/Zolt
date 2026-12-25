@@ -5,17 +5,25 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.UUID
+import java.net.URL
 
 internal object AgentEndpointPolicy {
     /** Agent profiles cannot redirect the shared provider credential to another host. */
     fun resolve(globalEndpoint: String, profileEndpoint: String): String {
         val trusted = globalEndpoint.trim()
-        require(trusted.startsWith("https://") ||
-            trusted.startsWith("anthropic://") || trusted.startsWith("gemini://") ||
-            trusted.startsWith("http://127.0.0.1") ||
-            trusted.startsWith("http://localhost") ||
-            trusted.startsWith("http://10.0.2.2")) {
-            "Configure a trusted HTTPS provider endpoint in Settings."
+        val providerAlias = trusted == "anthropic://" || trusted == "gemini://"
+        val secureHttps = runCatching {
+            URL(trusted).let { it.protocol == "https" && it.host.isNotBlank() && it.userInfo == null }
+        }.getOrDefault(false)
+        val localDevelopment = runCatching {
+            URL(trusted).let {
+                it.protocol == "http" &&
+                    it.host.lowercase() in setOf("127.0.0.1", "localhost", "10.0.2.2") &&
+                    it.userInfo == null
+            }
+        }.getOrDefault(false)
+        require(providerAlias || secureHttps || localDevelopment) {
+            "Configure a valid HTTPS provider endpoint in Settings. HTTP is allowed only for exact local development hosts."
         }
         // profileEndpoint is intentionally ignored: credentials are only sent to the
         // endpoint the user configured in global Settings.
