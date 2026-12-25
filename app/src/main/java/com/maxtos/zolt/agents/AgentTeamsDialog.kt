@@ -20,12 +20,13 @@ import kotlinx.coroutines.launch
 @Composable
 fun AgentTeamsDialog(
     dao: AgentTeamDao, profileStore: AgentProfileStore, endpoint: String, model: String,
-    isRunning: Boolean, control: AgentRunControl?, onPause: () -> Unit, onResume: () -> Unit,
+    providerReady: Boolean, isRunning: Boolean, control: AgentRunControl?, onPause: () -> Unit, onResume: () -> Unit,
     onCancel: () -> Unit, onRetry: (String) -> Unit, onDismiss: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
     var runs by remember { mutableStateOf<List<AgentRunEntity>>(emptyList()) }
     var selectedRunId by remember { mutableStateOf<String?>(null) }
+    var latestSeenRunId by remember { mutableStateOf<String?>(null) }
     var tasks by remember { mutableStateOf<List<AgentTaskEntity>>(emptyList()) }
     var approvals by remember { mutableStateOf<List<AgentApprovalEntity>>(emptyList()) }
     var messages by remember { mutableStateOf<List<AgentMessageEntity>>(emptyList()) }
@@ -36,7 +37,13 @@ fun AgentTeamsDialog(
     LaunchedEffect(Unit) {
         while (true) {
             runs = dao.recentRuns()
-            if (selectedRunId == null) selectedRunId = runs.firstOrNull()?.runId
+            val newestRunId = runs.firstOrNull()?.runId
+            if (newestRunId != null && newestRunId != latestSeenRunId) {
+                latestSeenRunId = newestRunId
+                selectedRunId = newestRunId
+            } else if (selectedRunId == null) {
+                selectedRunId = newestRunId
+            }
             val id = selectedRunId
             if (id != null) {
                 tasks = dao.tasks(id)
@@ -62,8 +69,8 @@ fun AgentTeamsDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("How to run a team: choose Agent Teams in the navigation menu, close this panel, then enter your task in the main chat and press Send. The next message will run through Researcher, Planner, Builder, Security and Tester.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (endpoint.isBlank() || model.isBlank()) {
-                    Text("Provider setup required: configure an online endpoint and model in Settings before starting a team run.",
+                if (endpoint.isBlank() || model.isBlank() || !providerReady) {
+                    Text("Provider setup required: configure an endpoint and model in Settings, plus an API key unless using an exact local development server.",
                         color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
@@ -214,7 +221,6 @@ fun AgentTeamsDialog(
 
 @Composable
 private fun AgentProfileEditor(initial: AgentProfile, onDismiss: () -> Unit, onSave: (AgentProfile) -> Unit) {
-    var endpoint by remember(initial.agentName) { mutableStateOf(initial.endpoint) }
     var model by remember(initial.agentName) { mutableStateOf(initial.model) }
     var retries by remember(initial.agentName) { mutableFloatStateOf(initial.maxRetries.toFloat()) }
     val availableTools = listOf("zolt.calculator.calculate", "zolt.text.uppercase", "zolt.text.lowercase",
@@ -226,7 +232,7 @@ private fun AgentProfileEditor(initial: AgentProfile, onDismiss: () -> Unit, onS
         text = {
             Column(Modifier.fillMaxWidth().heightIn(max = 500.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(endpoint, { endpoint = it }, label = { Text("Provider endpoint") }, singleLine = true)
+                Text("Provider endpoint is shared from Settings. Agent-specific endpoints are disabled so an agent cannot redirect your API key to another server.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(model, { model = it }, label = { Text("Agent model") }, singleLine = true)
                 Text("Automatic retries: ${retries.toInt()}")
                 Slider(value = retries, onValueChange = { retries = it }, valueRange = 0f..4f, steps = 3)
@@ -244,10 +250,8 @@ private fun AgentProfileEditor(initial: AgentProfile, onDismiss: () -> Unit, onS
             }
         },
         confirmButton = {
-            Button(enabled = model.isNotBlank() && (endpoint.startsWith("https://") ||
-                endpoint.startsWith("http://127.0.0.1") || endpoint.startsWith("http://localhost") ||
-                endpoint.startsWith("http://10.0.2.2")),
-                onClick = { onSave(initial.copy(endpoint = endpoint.trim(), model = model.trim(),
+            Button(enabled = model.isNotBlank(),
+                onClick = { onSave(initial.copy(model = model.trim(),
                     enabledTools = selected.toSet(), maxRetries = retries.toInt())) }) { Text("Save agent") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }

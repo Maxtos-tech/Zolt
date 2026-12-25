@@ -34,7 +34,25 @@ object DocumentContentExtractor {
             file.writeBytes(bytes)
             PDDocument.load(file).use { document ->
                 require(!document.isEncrypted) { "Password-protected PDFs are not supported." }
-                PDFTextStripper().getText(document)
+                require(document.numberOfPages in 1..MAX_PDF_PAGES) {
+                    "PDF exceeds the $MAX_PDF_PAGES page extraction limit."
+                }
+                val output = StringBuilder()
+                val boundedWriter = object : java.io.Writer() {
+                    override fun write(chars: CharArray, offset: Int, length: Int) {
+                        require(output.length + length <= MAX_PDF_TEXT_CHARS) {
+                            "PDF extracted text exceeds the safe document limit."
+                        }
+                        output.append(chars, offset, length)
+                    }
+                    override fun flush() = Unit
+                    override fun close() = Unit
+                }
+                PDFTextStripper().apply {
+                    startPage = 1
+                    endPage = document.numberOfPages
+                }.writeText(document, boundedWriter)
+                output.toString()
             }
         } finally {
             file.delete()
@@ -42,25 +60,36 @@ object DocumentContentExtractor {
     }
 
     private fun extractDocx(bytes: ByteArray): String {
-        val zip = ZipInputStream(ByteArrayInputStream(bytes))
         var documentXml: ByteArray? = null
-        zip.use { stream ->
+        var entryCount = 0
+        var expandedBytes = 0L
+        ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+            val buffer = ByteArray(8192)
             while (true) {
-                val entry = stream.nextEntry ?: break
-                if (entry.name == "word/document.xml") {
-                    val output = ByteArrayOutputStream()
-                    val buffer = ByteArray(8192)
-                    var total = 0
-                    while (true) {
-                        val count = stream.read(buffer)
-                        if (count < 0) break
-                        total += count
-                        require(total <= 10 * 1024 * 1024) { "DOCX document XML exceeds the 10 MB extraction limit." }
-                        output.write(buffer, 0, count)
+                val entry = zip.nextEntry ?: break
+                entryCount++
+                require(entryCount <= MAX_DOCX_ENTRIES) { "DOCX contains too many ZIP entries." }
+                val isMainDocument = !entry.isDirectory && entry.name == "word/document.xml"
+                require(!isMainDocument || documentXml == null) { "DOCX contains duplicate main document entries." }
+                val output = if (isMainDocument) ByteArrayOutputStream() else null
+                var entryBytes = 0L
+                while (true) {
+                    val count = zip.read(buffer)
+                    if (count < 0) break
+                    entryBytes += count
+                    expandedBytes += count
+                    require(expandedBytes <= MAX_DOCX_EXPANDED_BYTES) {
+                        "DOCX expands beyond the 50 MB safety limit."
                     }
-                    documentXml = output.toByteArray()
-                    break
+                    if (isMainDocument) {
+                        require(entryBytes <= MAX_DOCX_XML_BYTES) {
+                            "DOCX document XML exceeds the 10 MB extraction limit."
+                        }
+                        output!!.write(buffer, 0, count)
+                    }
                 }
+                if (isMainDocument) documentXml = output!!.toByteArray()
+                zip.closeEntry()
             }
         }
         val xml = documentXml ?: error("This DOCX file has no main document content.")
@@ -73,9 +102,19 @@ object DocumentContentExtractor {
         while (event != XmlPullParser.END_DOCUMENT) {
             if (event == XmlPullParser.START_TAG && parser.name == "t") {
                 result.append(parser.nextText()).append(' ')
+                require(result.length <= MAX_DOCX_TEXT_CHARS) {
+                    "DOCX extracted text exceeds the safe document limit."
+                }
             }
             event = parser.next()
         }
         return result.toString()
     }
+
+    private const val MAX_PDF_PAGES = 500
+    private const val MAX_PDF_TEXT_CHARS = 1_000_000
+    private const val MAX_DOCX_ENTRIES = 1000
+    private const val MAX_DOCX_EXPANDED_BYTES = 50L * 1024 * 1024
+    private const val MAX_DOCX_XML_BYTES = 10L * 1024 * 1024
+    private const val MAX_DOCX_TEXT_CHARS = 1_000_000
 }

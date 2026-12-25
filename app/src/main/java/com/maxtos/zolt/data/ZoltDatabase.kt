@@ -132,7 +132,7 @@ interface ChatMessageDao {
     @Query("SELECT * FROM chat_sessions ORDER BY updatedAt DESC")
     suspend fun getSessions(): List<ChatSessionEntity>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun saveSession(session: ChatSessionEntity)
 
     @Insert
@@ -179,6 +179,9 @@ interface DocumentDao {
 
     @Query("SELECT * FROM document_chunks ORDER BY id DESC LIMIT :limit")
     suspend fun getRecentChunks(limit: Int): List<DocumentChunkEntity>
+
+    @Query("SELECT * FROM document_chunks WHERE content LIKE '%' || :term || '%' ORDER BY id DESC LIMIT :limit")
+    suspend fun searchChunks(term: String, limit: Int): List<DocumentChunkEntity>
 
     @Query("DELETE FROM document_chunks WHERE documentId = :documentId")
     suspend fun deleteChunks(documentId: String)

@@ -49,19 +49,17 @@ class GitHubSkillImporter(context: Context) {
                 count++
                 require(count <= MAX_ZIP_ENTRIES) { "ZIP contains too many entries (maximum $MAX_ZIP_ENTRIES)." }
                 val safePath = SkillZipPolicy.normalizeEntryName(entry.name)
-                if (!entry.isDirectory) {
-                    val allowed = SkillZipPolicy.isInstallableReferenceFile(safePath)
-                    // Read and account for every entry, including ignored scripts, so a ZIP bomb
-                    // cannot hide decompression work in an entry that we do not install.
-                    val bytes = readBounded(zip, MAX_FILE_BYTES)
-                    expanded += bytes.size
-                    require(expanded <= MAX_ZIP_EXPANDED_BYTES) { "ZIP expands beyond the 2 MB safety limit." }
-                    if (allowed) {
-                        require(!files.containsKey(safePath)) { "ZIP contains duplicate file paths." }
-                        files[safePath] = bytes
-                    }
-                    // Scripts, executables, binaries and unknown formats are bounded then discarded.
+                val allowed = !entry.isDirectory && SkillZipPolicy.isInstallableReferenceFile(safePath)
+                // Read and account for every entry, including directories and ignored scripts,
+                // so ZIP bombs cannot hide decompression work in discarded entries.
+                val bytes = readBounded(zip, MAX_FILE_BYTES)
+                expanded += bytes.size
+                require(expanded <= MAX_ZIP_EXPANDED_BYTES) { "ZIP expands beyond the 2 MB safety limit." }
+                if (allowed) {
+                    require(!files.containsKey(safePath)) { "ZIP contains duplicate file paths." }
+                    files[safePath] = bytes
                 }
+                // Scripts, executables, binaries and unknown formats are bounded then discarded.
                 zip.closeEntry()
             }
         }
@@ -189,6 +187,11 @@ class GitHubSkillImporter(context: Context) {
     private fun normalizeGitHubSkillUrl(value: String): String {
         val parsed = URL(value.trim())
         require(parsed.protocol == "https") { "Only HTTPS GitHub skill URLs are accepted." }
+        require(parsed.host.lowercase() in setOf("github.com", "raw.githubusercontent.com") &&
+            parsed.userInfo == null && parsed.port in listOf(-1, 443) &&
+            parsed.query == null && parsed.ref == null) {
+            "Use a clean HTTPS GitHub URL without credentials, custom ports, query strings or fragments."
+        }
         require(parsed.host == "github.com" || parsed.host == "raw.githubusercontent.com") {
             "Only GitHub skill URLs are supported."
         }

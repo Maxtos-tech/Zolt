@@ -62,6 +62,7 @@ class ProjectWorkspace(context: Context) {
             if (ext !in setOf("kt", "java", "kts", "gradle", "xml", "json", "md", "txt", "js", "ts", "tsx", "jsx", "py", "html", "css", "yml", "yaml", "toml", "properties", "sh")) continue
             if (entry.bytes > 48_000) continue
             val body = runCatching { read(project, entry.path) }.getOrNull() ?: continue
+            if (WorkspacePathPolicy.containsLikelySecret(body)) continue
             val section = "\n--- FILE: ${entry.path} ---\n${body}\n"
             if (out.length + section.length > maxCharacters) continue
             out.append(section)
@@ -81,8 +82,12 @@ class ProjectWorkspace(context: Context) {
         require(importedFiles.isNotEmpty() && importedFiles.size <= 200) { "Import must contain 1–200 files." }
         val project = createProject(nameInput)
         try {
+            var totalBytes = 0L
             importedFiles.forEach { (path, content) ->
-                require(content.toByteArray(Charsets.UTF_8).size <= maxBytes) { "File exceeds 1 MB: $path" }
+                val fileBytes = content.toByteArray(Charsets.UTF_8).size
+                require(fileBytes <= maxBytes) { "File exceeds 1 MB: $path" }
+                totalBytes += fileBytes
+                require(totalBytes <= 20L * 1024 * 1024) { "Project import exceeds the 20 MB safety limit." }
                 val target = resolve(project.name, path)
                 target.parentFile?.mkdirs()
                 check(target.createNewFile()) { "Could not import $path" }
@@ -108,10 +113,16 @@ class ProjectWorkspace(context: Context) {
         }
         require(entries.isNotEmpty() && entries.size <= 200) { "Push requires 1–200 safe text files." }
         val result = linkedMapOf<String, String>()
+        var totalBytes = 0L
         entries.forEach { entry ->
+            totalBytes += entry.bytes
+            require(totalBytes <= 20L * 1024 * 1024) { "Project export exceeds the 20 MB safety limit." }
             require(entry.bytes <= maxBytes) { "File exceeds 1 MB: ${entry.path}" }
             val content = read(project, entry.path)
             require(content.none { it.code == 0 }) { "Binary files are not supported: ${entry.path}" }
+            require(!WorkspacePathPolicy.containsLikelySecret(content)) {
+                "Possible secret detected in ${entry.path}. Remove credentials before export."
+            }
             result[entry.path] = content
         }
         return result
@@ -123,6 +134,12 @@ class ProjectWorkspace(context: Context) {
         require(files(project).size < 500) { "Workspace file limit reached." }
         f.parentFile?.mkdirs()
         require(f.createNewFile()) { "Could not create file." }
+        val history = File(projectDir(project), ".zolt-history").apply { mkdirs() }
+        val marker = File(history, "${pathKey(path)}-${System.currentTimeMillis()}.created")
+        if (!marker.createNewFile()) {
+            f.delete()
+            error("Could not record the new-file undo point.")
+        }
     }
 
     fun previewChanges(project: String, operations: List<BuilderFileOperation>): List<BuilderChangePreview> {
@@ -166,12 +183,21 @@ class ProjectWorkspace(context: Context) {
                     temp.writeText(item.after, Charsets.UTF_8)
                     check(temp.renameTo(target)) { "Could not safely write ${item.path}" }
                     changed += target to if (existed) item.before else null
+                    if (!existed) {
+                        val marker = File(history, "${pathKey(item.path)}-${System.currentTimeMillis()}-${changed.size}.created")
+                        check(marker.createNewFile()) { "Could not record the new-file undo point." }
+                    }
                 } finally { temp.delete() }
             }
             return previews.size
         } catch (failure: Exception) {
             changed.asReversed().forEach { (file, old) ->
-                if (old == null) file.delete() else runCatching { file.writeText(old, Charsets.UTF_8) }
+                if (old == null) {
+                    file.delete()
+                    val key = pathKey(file.relativeTo(dir).invariantSeparatorsPath)
+                    history.listFiles()?.filter { it.name.startsWith("$key-") && it.name.endsWith(".created") }
+                        ?.forEach { it.delete() }
+                } else runCatching { file.writeText(old, Charsets.UTF_8) }
             }
             throw failure
         }
@@ -194,7 +220,14 @@ class ProjectWorkspace(context: Context) {
     fun undo(project: String, path: String): Boolean {
         val f = resolve(project, path)
         val history = File(projectDir(project), ".zolt-history")
-        val backup = history.listFiles()?.filter { it.name.startsWith("${pathKey(path)}-") && it.name.endsWith(".bak") }?.maxByOrNull { it.lastModified() } ?: return false
+        val backup = history.listFiles()?.filter {
+            it.name.startsWith("${pathKey(path)}-") && (it.name.endsWith(".bak") || it.name.endsWith(".created"))
+        }?.maxByOrNull { it.lastModified() } ?: return false
+        if (backup.name.endsWith(".created")) {
+            if (f.exists()) require(f.delete()) { "Could not remove the created file." }
+            require(backup.delete()) { "Could not clear the undo record." }
+            return true
+        }
         val temp = File(f.parentFile, ".${f.name}.zolt-restore")
         temp.writeText(backup.readText(Charsets.UTF_8), Charsets.UTF_8)
         check(temp.renameTo(f)) { temp.delete(); "Could not restore backup." }

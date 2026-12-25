@@ -146,12 +146,13 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
     val skillImporter = remember { GitHubSkillImporter(context) }
     val projectWorkspace = remember { ProjectWorkspace(context) }
     val localModelStore = remember { LocalModelStore(context) }
-    val localAiEngine = remember { LocalAiEngine(context) }
     val permissionStore = remember { PluginPermissionStore(context.getSharedPreferences("zolt_permissions", android.content.Context.MODE_PRIVATE)) }
     val pluginRuntime = remember { PluginRuntime(context.getSharedPreferences("zolt_plugins", android.content.Context.MODE_PRIVATE), permissionStore) }
+    val localAiEngine = remember(pluginRuntime) { LocalAiEngine(context, pluginRuntime) }
     val scope = rememberCoroutineScope()
     val messages = remember { mutableStateListOf<ChatTurn>() }
     var activeChatId by rememberSaveable { mutableStateOf("legacy") }
+    var chatReady by remember { mutableStateOf(false) }
     var showChatHistory by rememberSaveable { mutableStateOf(false) }
     var chatSessions by remember { mutableStateOf<List<ChatSessionEntity>>(emptyList()) }
     LaunchedEffect(Unit) {
@@ -164,6 +165,7 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
         val initial = chatSessions.firstOrNull() ?: ChatSessionEntity("legacy", "Previous chat", 0L, 0L)
         activeChatId = initial.id
         messages.addAll(dao.getMessages(initial.id).takeLast(100).map { ChatTurn(it.role, it.content) })
+        chatReady = true
     }
 
     var draft by rememberSaveable { mutableStateOf("") }
@@ -186,13 +188,24 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
     var agentRunControl by remember { mutableStateOf<AgentRunControl?>(null) }
     val agentProgress = remember { mutableStateListOf<AgentTaskProgress>() }
     var localMode by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(localAiEngine) { if (!localAiEngine.isLoaded()) localMode = false }
     var localModelName by rememberSaveable { mutableStateOf<String?>(null) }
     var sending by remember { mutableStateOf(false) }
     var teamMode by rememberSaveable { mutableStateOf(false) }
     var softwareBuilderMode by rememberSaveable { mutableStateOf(false) }
     var pendingBuilderPlan by remember { mutableStateOf<BuilderPlan?>(null) }
+    var pendingBuilderConversationId by remember { mutableStateOf<String?>(null) }
     var agentStatus by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
+    suspend fun resetLocalChat(history: List<ChatTurn> = messages.toList()) {
+        if (!localAiEngine.isLoaded()) return
+        try {
+            localAiEngine.resetConversation(history)
+        } catch (failure: Exception) {
+            localMode = false
+            error = failure.message ?: "Could not reset the local chat session."
+        }
+    }
     var activeTask by remember { mutableStateOf<Job?>(null) }
     var pendingTool by remember { mutableStateOf<PluginToolRequest?>(null) }
     var pendingToolDecision by remember { mutableStateOf<CompletableDeferred<Boolean>?>(null) }
@@ -223,12 +236,12 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
                     Text("YOUR AI WORKSPACE", style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing = 1.1.sp)
                     HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                    @Composable fun drawerItem(label: String, action: () -> Unit) {
+                    @Composable fun drawerItem(label: String, enabled: Boolean = chatReady && !sending, action: () -> Unit) {
                         NavigationDrawerItem(label = { Text(label) }, selected = false,
-                            onClick = { scope.launch { drawerState.close(); action() } })
+                            onClick = { if (enabled) scope.launch { drawerState.close(); action() } })
                     }
                     drawerItem("Chat") { teamMode = false; softwareBuilderMode = false }
-                    drawerItem("Agent Teams") {
+                    drawerItem("Agent Teams", enabled = chatReady && (!sending || teamMode)) {
                         // Agent Teams always requires the online provider. Do not leave
                         // Offline mode selected, or the local-AI branch would silently win.
                         localMode = false
@@ -284,20 +297,23 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
                         modifier = Modifier.weight(1f),
-                        enabled = !sending,
+                        enabled = chatReady && !sending,
                         onClick = {
-                            activeChatId = java.util.UUID.randomUUID().toString()
+                            val newChatId = java.util.UUID.randomUUID().toString()
+                            activeChatId = newChatId
                             messages.clear()
                             error = null
                             draft = ""
                             scope.launch {
-                                database.chatMessageDao().saveSession(ChatSessionEntity(activeChatId, "New chat"))
+                                resetLocalChat()
+                                database.chatMessageDao().saveSession(ChatSessionEntity(newChatId, "New chat"))
                                 chatSessions = database.chatMessageDao().getSessions()
                             }
                         }
                     ) { Text("+ New chat") }
                     OutlinedButton(
                         modifier = Modifier.weight(1f),
+                        enabled = chatReady && !sending,
                         onClick = {
                             scope.launch { chatSessions = database.chatMessageDao().getSessions(); showChatHistory = true }
                         }
@@ -326,12 +342,17 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
                             Text(if (localMode) (localModelName ?: "Local model") else model.ifBlank { "Connect a model to start" },
                                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        TextButton(onClick = { if (apiKey.isBlank()) showSettings = true else showLocalAi = true }) { Text(if (apiKey.isBlank()) "Set up AI" else "Local AI") }
+                        TextButton(onClick = { showLocalAi = true }) { Text("Local AI") }
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Switch(checked = localMode, onCheckedChange = { localMode = it; if (it) teamMode = false },
-                        enabled = localAiEngine.isLoaded())
+                    Switch(checked = localMode, enabled = chatReady && localAiEngine.isLoaded() && !sending, onCheckedChange = { enabled ->
+                        localMode = enabled
+                        if (enabled) {
+                            teamMode = false
+                            scope.launch { resetLocalChat(messages.toList()) }
+                        }
+                    })
                     Column(Modifier.weight(1f)) {
                         Text(if (localMode) "Offline mode" else "Online AI mode",
                             style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
@@ -416,7 +437,7 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
                         Text("Your next message will be assigned to five specialist agents.",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
                     }
-                    TextButton(onClick = { teamMode = false }) { Text("Chat mode") }
+                    TextButton(enabled = !sending, onClick = { teamMode = false }) { Text("Chat mode") }
                 }
             }
         }
@@ -428,18 +449,18 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
             OutlinedTextField(value = draft, onValueChange = { draft = it }, modifier = Modifier.weight(1f),
                 placeholder = { Text("Message Zolt…") }, shape = RoundedCornerShape(22.dp), maxLines = 5)
             if (sending) TextButton(onClick = { activeTask?.cancel() }) { Text("Cancel") }
-            Button(enabled = draft.isNotBlank() && !sending, onClick = {
+            Button(enabled = draft.isNotBlank() && !sending && chatReady, onClick = {
                 val prompt = draft.trim()
+                val conversationId = activeChatId
                 draft = ""
                 messages.add(ChatTurn("user", prompt))
-                scope.launch { appendChatTurn(context, activeChatId, "user", prompt) }
+                scope.launch { appendChatTurn(context, conversationId, "user", prompt) }
                 sending = true
                 error = null
                 if (teamMode) agentRunControl = AgentRunControl()
                 activeTask = scope.launch {
                     try {
-                        if (!localMode && apiKey.isBlank() && !endpoint.startsWith("http://127.0.0.1") &&
-                            !endpoint.startsWith("http://localhost") && !endpoint.startsWith("http://10.0.2.2")) {
+                        if (!localMode && apiKey.isBlank() && AiApiClient.requiresApiKey(endpoint)) {
                             throw IllegalStateException("Add your provider API key in Settings first.")
                         }
                         val approvedMemories = memoryRepository.search("").take(30)
@@ -508,8 +529,11 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
                         val builderResponse = if (softwareBuilderMode) BuilderProtocol.parse(answer) else null
                         val finalText = builderResponse?.displayText?.ifBlank { "I prepared file changes for your review." } ?: answer
                         messages.add(ChatTurn("assistant", finalText))
-                        scope.launch { appendChatTurn(context, activeChatId, "assistant", finalText) }
-                        if (builderResponse != null) pendingBuilderPlan = builderResponse.plan
+                        scope.launch { appendChatTurn(context, conversationId, "assistant", finalText) }
+                        if (builderResponse != null) {
+                            pendingBuilderPlan = builderResponse.plan
+                            pendingBuilderConversationId = conversationId
+                        }
                     } catch (e: CancellationException) {
                         error = "Agent task cancelled."
                     } catch (e: Exception) {
@@ -570,6 +594,7 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
         profileStore = agentProfileStore,
         endpoint = endpoint,
         model = model,
+        providerReady = apiKey.isNotBlank() || AiApiClient.isLocalEndpoint(endpoint),
         isRunning = sending && teamMode,
         control = agentRunControl,
         onPause = {
@@ -593,11 +618,13 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
             plan = plan,
             workspace = projectWorkspace,
             project = projectWorkspace.activeProject(),
-            onDismiss = { pendingBuilderPlan = null },
+            onDismiss = { pendingBuilderPlan = null; pendingBuilderConversationId = null },
             onApplied = { message ->
+                val conversationId = pendingBuilderConversationId ?: activeChatId
                 pendingBuilderPlan = null
+                pendingBuilderConversationId = null
                 messages.add(ChatTurn("assistant", message))
-                scope.launch { appendChatTurn(context, activeChatId, "assistant", message) }
+                scope.launch { appendChatTurn(context, conversationId, "assistant", message) }
             }
         )
     }
@@ -629,9 +656,11 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
                 dao.deleteSession(session.id)
                 chatSessions = dao.getSessions()
                 if (activeChatId == session.id) {
-                    activeChatId = java.util.UUID.randomUUID().toString()
+                    val newChatId = java.util.UUID.randomUUID().toString()
+                    activeChatId = newChatId
                     messages.clear()
-                    dao.saveSession(ChatSessionEntity(activeChatId, "New chat"))
+                    dao.saveSession(ChatSessionEntity(newChatId, "New chat"))
+                    resetLocalChat()
                     chatSessions = dao.getSessions()
                 }
             }
@@ -640,7 +669,14 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
     )
     if (showSecurity) SecurityCenterDialog(pluginRuntime, permissionStore) { showSecurity = false }
     if (showLocalAi) LocalAiDialog(localModelStore, localAiEngine, memoryRepository, skillImporter,
-        onDismiss = { showLocalAi = false }, onLoaded = { name -> localModelName = name; localMode = true })
+        onDismiss = { showLocalAi = false }, onLoaded = { name ->
+            localModelName = name
+            localMode = true
+            scope.launch { resetLocalChat(messages.toList()) }
+        }, onUnloaded = {
+            localMode = false
+            localModelName = null
+        })
 
     pendingTool?.let { request ->
         AlertDialog(
@@ -970,8 +1006,11 @@ private suspend fun appendChatTurn(
     val title = if (existing == null || existing.title == "New chat" || existing.title == "Previous chat") {
         if (role == "user") content.take(48).ifBlank { "New chat" } else existing?.title ?: "New chat"
     } else existing.title
-    dao.saveSession(existing?.copy(title = title, updatedAt = now)
-        ?: ChatSessionEntity(conversationId, title, now, now))
+    if (existing == null) {
+        dao.saveSession(ChatSessionEntity(conversationId, title, now, now))
+    } else {
+        dao.updateSession(conversationId, title, now)
+    }
     dao.insert(ChatMessageEntity(role = role, content = content, conversationId = conversationId))
 }
 

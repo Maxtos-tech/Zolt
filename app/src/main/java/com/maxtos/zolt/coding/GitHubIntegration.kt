@@ -31,6 +31,7 @@ class GitHubIntegration(private val token: String) {
         require(token.isNotBlank()) { "Connect a GitHub token first." }
         val connection = (URL(apiRoot + path).openConnection() as HttpURLConnection).apply {
             requestMethod = method
+            instanceFollowRedirects = false
             connectTimeout = 15_000
             readTimeout = 30_000
             setRequestProperty("Accept", "application/vnd.github+json")
@@ -46,7 +47,7 @@ class GitHubIntegration(private val token: String) {
             if (body != null) connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-            val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val response = stream?.use { readBounded(it, MAX_API_RESPONSE_BYTES).toString(Charsets.UTF_8) }.orEmpty()
             if (code !in 200..299) {
                 val message = runCatching { JSONObject(response).optString("message") }.getOrNull().orEmpty()
                 throw IllegalStateException("GitHub API ($code): ${message.ifBlank { "Request failed" }}")
@@ -57,6 +58,36 @@ class GitHubIntegration(private val token: String) {
         } finally {
             connection.disconnect()
         }
+    }
+
+    private fun readBounded(input: java.io.InputStream, limit: Int): ByteArray {
+        val output = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        var total = 0
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            total += count
+            require(total <= limit) { "GitHub response exceeds the safe $limit byte limit." }
+            output.write(buffer, 0, count)
+        }
+        return output.toByteArray()
+    }
+
+    private fun containsLikelySecret(content: String): Boolean {
+        val patterns = listOf(
+            Regex("""-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----"""),
+            Regex("""\bgh[pousr]_[A-Za-z0-9]{20,}\b"""),
+            Regex("""\bgithub_pat_[A-Za-z0-9_]{30,}\b"""),
+            Regex("""\bAKIA[0-9A-Z]{16}\b"""),
+            Regex("""\bAIza[0-9A-Za-z_-]{30,}\b"""),
+            Regex("""\bsk-[A-Za-z0-9_-]{20,}\b"""),
+            Regex("""\bxapp-[A-Za-z0-9-]{20,}\b"""),
+            Regex("""\bnpm_[A-Za-z0-9]{20,}\b"""),
+            Regex("""\bxox[baprs]-[A-Za-z0-9-]{20,}\b"""),
+            Regex("""(?i)(?:api[_-]?key|client[_-]?secret|access[_-]?token|refresh[_-]?token|private[_-]?key)\s*[:=]\s*\S{20,}""")
+        )
+        return patterns.any { it.containsMatchIn(content) }
     }
 
     private fun segment(value: String): String =
@@ -123,21 +154,42 @@ class GitHubIntegration(private val token: String) {
         val repo = segment(fullName.substringAfter('/'))
         val connection = (URL("$apiRoot/repos/$owner/$repo/actions/jobs/$jobId/logs").openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
-            instanceFollowRedirects = true
+            instanceFollowRedirects = false
             connectTimeout = 15_000
             readTimeout = 45_000
             setRequestProperty("Authorization", "Bearer $token")
             setRequestProperty("Accept", "application/vnd.github+json")
             setRequestProperty("User-Agent", "Zolt-Android")
         }
+        var downloadConnection: HttpURLConnection? = null
         try {
             val code = connection.responseCode
-            if (code !in 200..299) {
-                val error = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
-                throw IllegalStateException("GitHub logs request failed ($code): ${error.take(300)}")
+            val source = when {
+                code in 200..299 -> connection
+                code in 300..399 -> {
+                    val location = connection.getHeaderField("Location")
+                        ?: error("GitHub log download redirect did not include a URL.")
+                    val signedUrl = URL(location)
+                    require(signedUrl.protocol == "https" && !signedUrl.host.isNullOrBlank() && signedUrl.userInfo == null) {
+                        "GitHub returned an unsafe log download URL."
+                    }
+                    (signedUrl.openConnection() as HttpURLConnection).apply {
+                        instanceFollowRedirects = false
+                        connectTimeout = 15_000
+                        readTimeout = 45_000
+                        setRequestProperty("User-Agent", "Zolt-Android")
+                    }.also { downloadConnection = it }
+                }
+                else -> {
+                    val errorBody = connection.errorStream?.use {
+                        readBounded(it, 64 * 1024).toString(Charsets.UTF_8)
+                    }.orEmpty()
+                    throw IllegalStateException("GitHub logs request failed with HTTP " + code + ": " + errorBody.take(300))
+                }
             }
+            require(source.responseCode in 200..299) { "GitHub log download did not return a successful response." }
             val bytes = java.io.ByteArrayOutputStream()
-            connection.inputStream.use { input ->
+            source.inputStream.use { input ->
                 val buffer = ByteArray(8192)
                 var total = 0
                 while (true) {
@@ -150,25 +202,34 @@ class GitHubIntegration(private val token: String) {
             }
             val archive = bytes.toByteArray()
             val output = StringBuilder()
+            var expandedBytes = 0
             java.util.zip.ZipInputStream(archive.inputStream()).use { zip ->
+                val buffer = ByteArray(8192)
                 var entry = zip.nextEntry
-                while (entry != null && output.length < 100_000) {
-                    if (!entry.isDirectory) {
-                        val remaining = 100_000 - output.length
-                        val buffer = ByteArray(minOf(8192, remaining))
-                        while (output.length < 100_000) {
-                            val count = zip.read(buffer)
-                            if (count <= 0) break
-                            output.append(String(buffer, 0, count, Charsets.UTF_8))
+                var entries = 0
+                while (entry != null) {
+                    entries++
+                    require(entries <= MAX_LOG_ENTRIES) { "GitHub log archive contains too many entries." }
+                    val isFileEntry = !entry.isDirectory
+                    while (true) {
+                        val count = zip.read(buffer)
+                        if (count < 0) break
+                        expandedBytes += count
+                        require(expandedBytes <= MAX_LOG_EXPANDED_BYTES) {
+                            "GitHub log archive expands beyond the safe viewing limit."
                         }
-                        output.append("\n")
+                        if (isFileEntry && output.length < 100_000) {
+                            val accepted = minOf(count, 100_000 - output.length)
+                            output.append(String(buffer, 0, accepted, Charsets.UTF_8))
+                        }
                     }
+                    if (isFileEntry && output.length < 100_000) output.append("\n")
                     zip.closeEntry()
                     entry = zip.nextEntry
                 }
             }
             return output.toString().take(100_000).ifBlank { "No text logs were available for this job." }
-        } finally { connection.disconnect() }
+        } finally { downloadConnection?.disconnect(); connection.disconnect() }
     }
 
     /** Imports readable source/config files only; hidden and sensitive paths are skipped. */
@@ -190,12 +251,16 @@ class GitHubIntegration(private val token: String) {
             if (selected.size >= 200) break
         }
         val result = linkedMapOf<String, String>()
+        var totalImportedBytes = 0L
         selected.forEach { (path, sha) ->
             val blob = request("/repos/${segment(fullName.substringBefore('/'))}/${segment(fullName.substringAfter('/'))}/git/blobs/$sha")
             if (blob.optString("encoding") == "base64") {
                 val bytes = Base64.decode(blob.getString("content").replace("\n", ""), Base64.DEFAULT)
                 if (bytes.size <= 1_048_576 && bytes.none { it == 0.toByte() }) {
-                    result[path] = String(bytes, Charsets.UTF_8)
+                    totalImportedBytes += bytes.size
+                    require(totalImportedBytes <= MAX_IMPORT_BYTES) { "Repository import exceeds the 20 MB safety limit." }
+                    val text = String(bytes, Charsets.UTF_8)
+                    if (!containsLikelySecret(text)) result[path] = text
                 }
             }
         }
@@ -213,6 +278,7 @@ class GitHubIntegration(private val token: String) {
             require(isImportable(path)) { "Protected path cannot be pushed: $path" }
             require(content.toByteArray(Charsets.UTF_8).size <= 1_048_576) { "File exceeds 1 MB: $path" }
             require(content.none { it.code == 0 }) { "Binary files are not supported: $path" }
+            require(!containsLikelySecret(content)) { "Possible secret detected in $path. Remove credentials before pushing." }
         }
         val owner = segment(fullName.substringBefore('/'))
         val repo = segment(fullName.substringAfter('/'))
@@ -253,6 +319,13 @@ class GitHubIntegration(private val token: String) {
         return commitSha
     }
 
+    private companion object {
+        const val MAX_API_RESPONSE_BYTES = 20 * 1024 * 1024
+        const val MAX_IMPORT_BYTES = 20 * 1024 * 1024
+        const val MAX_LOG_EXPANDED_BYTES = 10 * 1024 * 1024
+        const val MAX_LOG_ENTRIES = 1000
+    }
+
     private fun isImportable(rawPath: String): Boolean {
         val path = rawPath.replace(92.toChar(), '/')
         if (path.startsWith("/") || path.contains(":") || path.split('/').any { it.isBlank() || it == "." || it == ".." }) return false
@@ -269,8 +342,12 @@ class GitHubIntegration(private val token: String) {
             p.startsWith(".") && p != ".gitignore" ||
                 p in blocked || p.contains("secret") || p.contains("credential") ||
                 p.contains("password") || p.contains("token") ||
+                p.contains("service-account") || p.contains("service_account") ||
+                p.startsWith("firebase-adminsdk") || p == "google-services.json" ||
+                p == "google-service-info.plist" || p.endsWith(".mobileprovision") ||
+                p.endsWith(".env") || p.contains(".env.") ||
                 p in setOf("id_rsa", "id_ed25519", "known_hosts") ||
-                listOf(".jks", ".keystore", ".p12", ".pfx", ".pem", ".key", ".asc", ".gpg").any { p.endsWith(it) }
+                listOf(".jks", ".keystore", ".p12", ".pfx", ".pem", ".key", ".asc", ".gpg", ".p8").any { p.endsWith(it) }
         }
     }
 }
