@@ -98,12 +98,21 @@ class ProjectWorkspace(context: Context) {
 
     /** Returns a bounded snapshot of safe text files for an explicitly approved GitHub push. */
     fun exportFiles(project: String): Map<String, String> {
-        val entries = files(project)
-        require(entries.isNotEmpty() && entries.size <= 200) { "Push requires 1–200 project files." }
+        val textExtensions = setOf("kt", "java", "kts", "gradle", "xml", "json", "md", "txt", "js", "ts",
+            "tsx", "jsx", "py", "html", "css", "yml", "yaml", "toml", "properties", "sh", "c", "cc",
+            "cpp", "h", "hpp", "swift", "go", "rs", "sql", "dart", "vue", "svelte", "rb", "php")
+        val entries = files(project).filter { entry ->
+            val base = entry.path.substringAfterLast('/').lowercase()
+            base.substringAfterLast('.', "") in textExtensions ||
+                base in setOf("dockerfile", "makefile", "procfile", "license", "notice")
+        }
+        require(entries.isNotEmpty() && entries.size <= 200) { "Push requires 1–200 safe text files." }
         val result = linkedMapOf<String, String>()
         entries.forEach { entry ->
             require(entry.bytes <= maxBytes) { "File exceeds 1 MB: ${entry.path}" }
-            result[entry.path] = read(project, entry.path)
+            val content = read(project, entry.path)
+            require(content.none { it.code == 0 }) { "Binary files are not supported: ${entry.path}" }
+            result[entry.path] = content
         }
         return result
     }
