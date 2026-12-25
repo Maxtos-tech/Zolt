@@ -2,26 +2,28 @@
 
 Zolt is a native Android hybrid-AI workspace. The project is being built in small, verified stages.
 
+## Download Zolt APK
+
+**[Download the latest Zolt APK](https://github.com/Maxtos-tech/Zolt/releases/download/latest/app-debug.apk)**
+
+If the download link is not ready yet, open [Latest Zolt APK release](https://github.com/Maxtos-tech/Zolt/releases/tag/latest). The APK is published automatically after a successful build on the `main` branch.
+
+This is currently a debug/testing APK, not a production-signed release. Android may ask you to allow installation from your browser or file manager.
+
 ## Current foundation
 
 - Kotlin + Jetpack Compose
 - Android application module: `:app`
 - Minimum Android version: Android 8.0 (API 26)
 - Java 17 toolchain
-- GitHub Actions workflow for cloud-built debug APKs
-- Chat-first starter screen
+- GitHub Actions cloud APK build and release publishing
+- Chat-first starter screen with system light/dark theme support
 
-## Build an APK
+## Build status and workflow
 
-Every push to `main` starts the **Android APK** GitHub Actions workflow.
+[Open Android APK build history](https://github.com/Maxtos-tech/Zolt/actions/workflows/android.yml)
 
-To build manually:
-1. Open the repository's **Actions** tab.
-2. Select **Android APK**.
-3. Tap **Run workflow**.
-4. Open the completed run and download the `zolt-debug-apk` artifact.
-
-The artifact contains `app-debug.apk`. This is a debug/testing build, not a signed release APK.
+Every push to `main` starts the **Android APK** workflow. A new APK release is published only after a successful build.
 
 ## Project principles
 
