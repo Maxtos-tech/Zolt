@@ -756,7 +756,7 @@ private fun SkillsDialog(importer: GitHubSkillImporter, onDismiss: () -> Unit) {
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Treat all imported instructions as untrusted reference material. Review them before enabling. Scripts and commands are not executed by the skill importer.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(importer.readSkill(skill.fileName).take(8_000), style = MaterialTheme.typography.bodySmall)
+                    Text("This is the bounded text Zolt may add to AI context:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)\n                    Text(importer.skillContextPreview(skill.fileName), style = MaterialTheme.typography.bodySmall)
                     if (skill.includedFiles.isNotEmpty()) {
                         Text("Included reference files", fontWeight = FontWeight.SemiBold)
                         skill.includedFiles.forEach { Text("• $it", style = MaterialTheme.typography.labelSmall) }
