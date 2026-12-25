@@ -656,9 +656,10 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
                 dao.deleteSession(session.id)
                 chatSessions = dao.getSessions()
                 if (activeChatId == session.id) {
-                    activeChatId = java.util.UUID.randomUUID().toString()
+                    val newChatId = java.util.UUID.randomUUID().toString()
+                    activeChatId = newChatId
                     messages.clear()
-                    dao.saveSession(ChatSessionEntity(activeChatId, "New chat"))
+                    dao.saveSession(ChatSessionEntity(newChatId, "New chat"))
                     resetLocalChat()
                     chatSessions = dao.getSessions()
                 }
