@@ -39,6 +39,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
 import com.maxtos.zolt.data.ChatMessageEntity
+import com.maxtos.zolt.data.ChatSessionEntity
 import com.maxtos.zolt.data.MemoryEntity
 import com.maxtos.zolt.data.ZoltDatabase
 import com.maxtos.zolt.memory.MemoryRepository
@@ -150,11 +151,19 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
     val pluginRuntime = remember { PluginRuntime(context.getSharedPreferences("zolt_plugins", android.content.Context.MODE_PRIVATE), permissionStore) }
     val scope = rememberCoroutineScope()
     val messages = remember { mutableStateListOf<ChatTurn>() }
+    var activeChatId by rememberSaveable { mutableStateOf("legacy") }
+    var showChatHistory by rememberSaveable { mutableStateOf(false) }
+    var chatSessions by remember { mutableStateOf<List<ChatSessionEntity>>(emptyList()) }
     LaunchedEffect(Unit) {
         agentTeamDao.markInterruptedTasks()
         agentTeamDao.markInterruptedRuns()
         agentTeamDao.expireInterruptedApprovals()
-        messages.addAll(loadHistory(context))
+        val dao = database.chatMessageDao()
+        if (dao.getSessions().isEmpty()) dao.saveSession(ChatSessionEntity("legacy", "Previous chat", 0L, 0L))
+        chatSessions = dao.getSessions()
+        val initial = chatSessions.firstOrNull() ?: ChatSessionEntity("legacy", "Previous chat", 0L, 0L)
+        activeChatId = initial.id
+        messages.addAll(dao.getMessages(initial.id).takeLast(100).map { ChatTurn(it.role, it.content) })
     }
 
     var draft by rememberSaveable { mutableStateOf("") }
@@ -262,6 +271,19 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
                         }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = {
+                            if (!sending) {
+                                activeChatId = java.util.UUID.randomUUID().toString()
+                                messages.clear()
+                                error = null
+                                draft = ""
+                                scope.launch {
+                                    database.chatMessageDao().saveSession(ChatSessionEntity(activeChatId, "New chat"))
+                                    chatSessions = database.chatMessageDao().getSessions()
+                                }
+                            }
+                        }, enabled = !sending) { Text("New chat") }
+                        TextButton(onClick = { showChatHistory = true }) { Text("History") }
                         TextButton(onClick = { scope.launch { drawerState.open() } }) { Text("☰") }
                         TextButton(onClick = { showSettings = true }) { Text("Settings") }
                     }
@@ -373,12 +395,13 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
                 val prompt = draft.trim()
                 draft = ""
                 messages.add(ChatTurn("user", prompt))
+                scope.launch { appendChatTurn(context, activeChatId, "user", prompt) }
                 sending = true
                 error = null
                 if (teamMode) agentRunControl = AgentRunControl()
                 activeTask = scope.launch {
                     try {
-                        persistHistory(context, messages.toList())
+                        persistHistory(context, activeChatId, messages.toList())
                         if (!localMode && apiKey.isBlank() && !endpoint.startsWith("http://127.0.0.1") &&
                             !endpoint.startsWith("http://localhost") && !endpoint.startsWith("http://10.0.2.2")) {
                             throw IllegalStateException("Add your provider API key in Settings first.")
@@ -447,9 +470,10 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
                             else -> AiApiClient.send(endpoint, model, apiKey, requestHistory)
                         }
                         val builderResponse = if (softwareBuilderMode) BuilderProtocol.parse(answer) else null
-                        messages.add(ChatTurn("assistant", builderResponse?.displayText?.ifBlank { "I prepared file changes for your review." } ?: answer))
+                        val finalText = builderResponse?.displayText?.ifBlank { "I prepared file changes for your review." } ?: answer
+                        messages.add(ChatTurn("assistant", finalText))
+                        scope.launch { appendChatTurn(context, activeChatId, "assistant", finalText) }
                         if (builderResponse != null) pendingBuilderPlan = builderResponse.plan
-                        persistHistory(context, messages.toList())
                     } catch (e: CancellationException) {
                         error = "Agent task cancelled."
                     } catch (e: Exception) {
@@ -537,7 +561,7 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
             onApplied = { message ->
                 pendingBuilderPlan = null
                 messages.add(ChatTurn("assistant", message))
-                scope.launch { persistHistory(context, messages.toList()) }
+                scope.launch { appendChatTurn(context, activeChatId, "assistant", message) }
             }
         )
     }
@@ -547,6 +571,37 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
     }, onDismiss = { showDocuments = false })
     if (showSkills) SkillsDialog(skillImporter, { showSkills = false })
     if (showPlugins) PluginsDialog(pluginRuntime, { showPlugins = false })
+    if (showChatHistory) ChatHistoryDialog(
+        sessions = chatSessions,
+        activeId = activeChatId,
+        onOpen = { session ->
+            if (!sending) {
+                scope.launch {
+                    activeChatId = session.id
+                    messages.clear()
+                    messages.addAll(database.chatMessageDao().getMessages(session.id).takeLast(100)
+                        .map { ChatTurn(it.role, it.content) })
+                    showChatHistory = false
+                    error = null
+                }
+            }
+        },
+        onDelete = { session ->
+            scope.launch {
+                val dao = database.chatMessageDao()
+                dao.deleteMessages(session.id)
+                dao.deleteSession(session.id)
+                chatSessions = dao.getSessions()
+                if (activeChatId == session.id) {
+                    activeChatId = java.util.UUID.randomUUID().toString()
+                    messages.clear()
+                    dao.saveSession(ChatSessionEntity(activeChatId, "New chat"))
+                    chatSessions = dao.getSessions()
+                }
+            }
+        },
+        onDismiss = { showChatHistory = false }
+    )
     if (showSecurity) SecurityCenterDialog(pluginRuntime, permissionStore) { showSecurity = false }
     if (showLocalAi) LocalAiDialog(localModelStore, localAiEngine, memoryRepository, skillImporter,
         onDismiss = { showLocalAi = false }, onLoaded = { name -> localModelName = name; localMode = true })
@@ -867,12 +922,94 @@ private fun PluginsDialog(runtime: PluginRuntime, onDismiss: () -> Unit) {
     }, confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } })
 }
 
-private suspend fun loadHistory(context: android.content.Context): List<ChatTurn> =
-    ZoltDatabase.getInstance(context).chatMessageDao().getAll().takeLast(100)
-        .map { ChatTurn(it.role, it.content) }
-
-private suspend fun persistHistory(context: android.content.Context, history: List<ChatTurn>) {
+private suspend fun appendChatTurn(
+    context: android.content.Context,
+    conversationId: String,
+    role: String,
+    content: String
+) {
     val dao = ZoltDatabase.getInstance(context).chatMessageDao()
-    dao.clear()
-    dao.insertAll(history.takeLast(100).map { ChatMessageEntity(role = it.role, content = it.content) })
+    val now = System.currentTimeMillis()
+    val existing = dao.getSessions().firstOrNull { it.id == conversationId }
+    val title = if (existing == null || existing.title == "New chat" || existing.title == "Previous chat") {
+        if (role == "user") content.take(48).ifBlank { "New chat" } else existing?.title ?: "New chat"
+    } else existing.title
+    dao.saveSession(existing?.copy(title = title, updatedAt = now)
+        ?: ChatSessionEntity(conversationId, title, now, now))
+    dao.insert(ChatMessageEntity(role = role, content = content, conversationId = conversationId))
+}
+
+private suspend fun persistHistory(context: android.content.Context, conversationId: String, history: List<ChatTurn>) {
+    val dao = ZoltDatabase.getInstance(context).chatMessageDao()
+    val existing = dao.getSessions().firstOrNull { it.id == conversationId }
+    dao.saveSession(existing ?: ChatSessionEntity(conversationId, "New chat"))
+    // Persist the current session only; never clear messages belonging to other chats.
+    val current = dao.getMessages(conversationId)
+    if (current.isEmpty() && history.isNotEmpty()) {
+        history.takeLast(100).forEach { turn ->
+            dao.insert(ChatMessageEntity(role = turn.role, content = turn.content, conversationId = conversationId))
+        }
+    }
+}
+
+
+@Composable
+private fun ChatHistoryDialog(
+    sessions: List<ChatSessionEntity>,
+    activeId: String,
+    onOpen: (ChatSessionEntity) -> Unit,
+    onDelete: (ChatSessionEntity) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var pendingDelete by remember { mutableStateOf<ChatSessionEntity?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Chat history") },
+        text = {
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (sessions.isEmpty()) {
+                    Text("No saved chats yet. Start a new chat and it will appear here.")
+                } else {
+                    sessions.forEach { session ->
+                        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(session.title.ifBlank { "Untitled chat" }, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        java.text.DateFormat.getDateTimeInstance().format(java.util.Date(session.updatedAt)),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    if (session.id == activeId) {
+                                        Text("Current chat", style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
+                                TextButton(onClick = { onOpen(session) }) { Text("Open") }
+                                TextButton(onClick = { pendingDelete = session }) { Text("Delete") }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } }
+    )
+    pendingDelete?.let { session ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("Delete this chat?") },
+            text = { Text("This permanently deletes this conversation and its messages from this device. Other chats are not affected.") },
+            confirmButton = {
+                TextButton(onClick = { onDelete(session); pendingDelete = null }) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Cancel") } }
+        )
+    }
 }
