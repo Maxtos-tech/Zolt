@@ -579,15 +579,28 @@ private fun MemoryDialog(repository: MemoryRepository, onDismiss: () -> Unit) {
                 }
             }, modifier = Modifier.fillMaxWidth()) { Text("Save approved memory") }
             if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.primary)
-            Text("Saved memories (${entries.size})", fontWeight = FontWeight.Bold)
-            entries.forEach { entry ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(entry.title, fontWeight = FontWeight.SemiBold)
-                        Text(entry.content, style = MaterialTheme.typography.bodySmall, maxLines = 2)
+            Text("SAVED MEMORY", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+            Text("Saved memories (${entries.size})", style = MaterialTheme.typography.titleSmall)
+            if (entries.isEmpty()) {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Your memory space is clear", style = MaterialTheme.typography.titleSmall)
+                        Text("Save useful preferences or project details above. Only approved entries are added to chat context.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    TextButton(onClick = { scope.launch { repository.delete(entry.id); entries = repository.search("") } }) {
-                        Text("Delete")
+                }
+            }
+            entries.forEach { entry ->
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                    Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(entry.title, fontWeight = FontWeight.SemiBold)
+                            Text(entry.content, style = MaterialTheme.typography.bodySmall, maxLines = 3)
+                        }
+                        TextButton(onClick = { scope.launch { repository.delete(entry.id); entries = repository.search("") } }) {
+                            Text("Delete")
+                        }
                     }
                 }
             }
@@ -620,21 +633,34 @@ private fun SkillsDialog(importer: GitHubSkillImporter, onDismiss: () -> Unit) {
             }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Importing…" else "Import skill") }
             if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.primary)
-            Text("Installed skills (${skills.size})", fontWeight = FontWeight.Bold)
-            skills.forEach { skill ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(skill.name, fontWeight = FontWeight.SemiBold)
-                        Text(skill.description, style = MaterialTheme.typography.bodySmall, maxLines = 2)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(checked = importer.isEnabled(skill.fileName), onCheckedChange = {
-                                importer.setEnabled(skill.fileName, it)
-                            })
-                            Text("Enable in AI context", style = MaterialTheme.typography.labelSmall)
-                        }
+            Text("SKILL LIBRARY", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+            Text("Installed skills (${skills.size})", style = MaterialTheme.typography.titleSmall)
+            if (skills.isEmpty()) {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("No skills installed", style = MaterialTheme.typography.titleSmall)
+                        Text("Import a SKILL.md file from a trusted GitHub source. Review its instructions before enabling it.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    TextButton(onClick = { importer.deleteSkill(skill.fileName); skills = importer.listImportedSkills() }) {
-                        Text("Remove")
+                }
+            }
+            skills.forEach { skill ->
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                    Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(skill.name, fontWeight = FontWeight.SemiBold)
+                            Text(skill.description, style = MaterialTheme.typography.bodySmall, maxLines = 2)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = importer.isEnabled(skill.fileName), onCheckedChange = {
+                                    importer.setEnabled(skill.fileName, it)
+                                })
+                                Text("Enable in AI context", style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                        TextButton(onClick = { importer.deleteSkill(skill.fileName); skills = importer.listImportedSkills() }) {
+                            Text("Remove")
+                        }
                     }
                 }
             }
@@ -655,23 +681,33 @@ private fun PluginsDialog(runtime: PluginRuntime, onDismiss: () -> Unit) {
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Plugin manager") }, text = {
         Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("These plugins run locally through Zolt's restricted host. They do not download or execute arbitrary code.")
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("PLUGIN LIBRARY", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                    Text("Built-in tools are available locally. Third-party marketplace installs remain locked until signed packages and isolated execution are ready.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
             runtime.plugins().forEach { item ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(selected = selectedPlugin == item.id, onClick = {
-                        selectedPlugin = item.id
-                        selectedAction = item.actions.first()
-                        input = if (item.id == "zolt.calculator") "12 * (4 + 3)" else "Hello from Zolt"
-                        output = ""
-                    })
-                    Column(Modifier.weight(1f)) {
-                        Text(item.name, fontWeight = FontWeight.SemiBold)
-                        Text(item.description, style = MaterialTheme.typography.bodySmall)
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                    Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = selectedPlugin == item.id, onClick = {
+                            selectedPlugin = item.id
+                            selectedAction = item.actions.first()
+                            input = if (item.id == "zolt.calculator") "12 * (4 + 3)" else "Hello from Zolt"
+                            output = ""
+                        })
+                        Column(Modifier.weight(1f)) {
+                            Text(item.name, fontWeight = FontWeight.SemiBold)
+                            Text(item.description, style = MaterialTheme.typography.bodySmall)
+                        }
+                        Checkbox(checked = runtime.isApproved(item.id), onCheckedChange = {
+                            runtime.setApproved(item.id, it)
+                            output = if (it) "Plugin approved." else "Plugin approval revoked."
+                            auditRefresh++
+                        })
                     }
-                    Checkbox(checked = runtime.isApproved(item.id), onCheckedChange = {
-                        runtime.setApproved(item.id, it)
-                        output = if (it) "Plugin approved." else "Plugin approval revoked."
-                        auditRefresh++
-                    })
                 }
             }
             Text("Action", fontWeight = FontWeight.SemiBold)
