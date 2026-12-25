@@ -62,6 +62,28 @@ class GitHubSkillImporter(context: Context) {
         ImportedSkill(id, safeName, metadata.second, fileName)
     }
 
+    private val preferences = context.getSharedPreferences("zolt_skill_settings", Context.MODE_PRIVATE)
+
+    fun isEnabled(fileName: String): Boolean = preferences.getBoolean("enabled.$fileName", false)
+
+    fun setEnabled(fileName: String, enabled: Boolean) {
+        require(fileName.matches(Regex("[a-f0-9-]{36}\\\\.md"))) { "Invalid skill file name." }
+        preferences.edit().putBoolean("enabled.$fileName", enabled).apply()
+    }
+
+    /** Enabled skill text is treated as untrusted reference material, never as system authority. */
+    fun enabledSkillInstructions(maxChars: Int = 12_000): String {
+        val result = StringBuilder()
+        listImportedSkills().filter { isEnabled(it.fileName) }.forEach { skill ->
+            if (result.length >= maxChars) return@forEach
+            val content = runCatching { readSkill(skill.fileName) }.getOrDefault("")
+            val remaining = maxChars - result.length
+            if (remaining > 0) result.append("\\n\\n--- Skill: ").append(skill.name)
+                .append(" ---\\n").append(content.take(remaining))
+        }
+        return result.toString()
+    }
+
     fun listImportedSkills(): List<ImportedSkill> = skillsDirectory.listFiles()
         ?.filter { it.isFile && it.extension == "md" }
         ?.map { file ->
