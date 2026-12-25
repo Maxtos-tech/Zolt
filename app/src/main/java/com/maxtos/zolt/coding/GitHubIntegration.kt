@@ -76,7 +76,9 @@ class GitHubIntegration(private val token: String) {
         val repo = segment(fullName.substringAfter('/'))
         val branchInfo = request("/repos/$owner/$repo/branches/${branch.split('/').joinToString("/") { segment(it) }}")
         val commitSha = branchInfo.getJSONObject("commit").getString("sha")
-        val tree = request("/repos/$owner/$repo/git/trees/$commitSha?recursive=1").getJSONArray("tree")
+        val treeResponse = request("/repos/$owner/$repo/git/trees/$commitSha?recursive=1")
+        require(!treeResponse.optBoolean("truncated")) { "This repository is too large for a complete import. Try a smaller repository." }
+        val tree = treeResponse.getJSONArray("tree")
         val selected = mutableListOf<Pair<String, String>>()
         for (i in 0 until tree.length()) {
             val item = tree.optJSONObject(i) ?: continue
@@ -145,6 +147,12 @@ class GitHubIntegration(private val token: String) {
         if (path.startsWith("/") || path.contains(":") || path.split('/').any { it.isBlank() || it == "." || it == ".." }) return false
         val blocked = setOf(".env", ".env.local", "local.properties", "keystore.properties", "gradle.properties",
             ".npmrc", ".pypirc", ".netrc", "credentials.json", "secrets.json", "secrets.properties")
+        val textExtensions = setOf("kt", "java", "kts", "gradle", "xml", "json", "md", "txt", "js", "ts",
+            "tsx", "jsx", "py", "html", "css", "yml", "yaml", "toml", "properties", "sh", "c", "cc",
+            "cpp", "h", "hpp", "swift", "go", "rs", "sql", "dart", "vue", "svelte", "rb", "php")
+        val baseName = path.substringAfterLast('/').lowercase()
+        val extension = baseName.substringAfterLast('.', "")
+        if (extension !in textExtensions && baseName !in setOf("dockerfile", "makefile", "procfile", "license", "notice")) return false
         return path.split('/').none { part ->
             val p = part.lowercase()
             p.startsWith(".") && p != ".gitignore" ||
