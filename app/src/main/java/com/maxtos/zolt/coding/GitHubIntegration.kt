@@ -269,8 +269,12 @@ class GitHubIntegration(private val token: String) {
             p.startsWith(".") && p != ".gitignore" ||
                 p in blocked || p.contains("secret") || p.contains("credential") ||
                 p.contains("password") || p.contains("token") ||
+                p.contains("service-account") || p.contains("service_account") ||
+                p.startsWith("firebase-adminsdk") || p == "google-services.json" ||
+                p == "google-service-info.plist" || p.endsWith(".mobileprovision") ||
+                p.endsWith(".env") || p.contains(".env.") ||
                 p in setOf("id_rsa", "id_ed25519", "known_hosts") ||
-                listOf(".jks", ".keystore", ".p12", ".pfx", ".pem", ".key", ".asc", ".gpg").any { p.endsWith(it) }
+                listOf(".jks", ".keystore", ".p12", ".pfx", ".pem", ".key", ".asc", ".gpg", ".p8").any { p.endsWith(it) }
         }
     }
 }
