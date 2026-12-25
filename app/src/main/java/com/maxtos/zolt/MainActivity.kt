@@ -45,6 +45,8 @@ import com.maxtos.zolt.localai.LocalAiEngine
 import com.maxtos.zolt.localai.LocalModelStore
 import com.maxtos.zolt.localai.LocalAiDialog
 import com.maxtos.zolt.plugins.PluginRuntime
+import com.maxtos.zolt.plugins.PluginPermissionStore
+import com.maxtos.zolt.plugins.SecurityCenterDialog
 import com.maxtos.zolt.documents.DocumentRepository
 import com.maxtos.zolt.documents.DocumentsDialog
 import com.maxtos.zolt.skills.GitHubSkillImporter
@@ -120,6 +122,7 @@ private fun ChatScreen() {
     val localModelStore = remember { LocalModelStore(context) }
     val localAiEngine = remember { LocalAiEngine(context) }
     val pluginRuntime = remember { PluginRuntime(context.getSharedPreferences("zolt_plugins", android.content.Context.MODE_PRIVATE)) }
+    val permissionStore = remember { PluginPermissionStore(context.getSharedPreferences("zolt_permissions", android.content.Context.MODE_PRIVATE)) }
     val scope = rememberCoroutineScope()
     val messages = remember { mutableStateListOf<ChatTurn>() }
     LaunchedEffect(Unit) {
@@ -137,6 +140,7 @@ private fun ChatScreen() {
     var showMemory by rememberSaveable { mutableStateOf(false) }
     var showSkills by rememberSaveable { mutableStateOf(false) }
     var showPlugins by rememberSaveable { mutableStateOf(false) }
+    var showSecurity by rememberSaveable { mutableStateOf(false) }
     var showLocalAi by rememberSaveable { mutableStateOf(false) }
     var showDocuments by rememberSaveable { mutableStateOf(false) }
     var showWorkspace by rememberSaveable { mutableStateOf(false) }
@@ -431,6 +435,7 @@ private fun ChatScreen() {
     }, onDismiss = { showDocuments = false })
     if (showSkills) SkillsDialog(skillImporter, { showSkills = false })
     if (showPlugins) PluginsDialog(pluginRuntime, { showPlugins = false })
+    if (showSecurity) SecurityCenterDialog(pluginRuntime, permissionStore) { showSecurity = false }
     if (showLocalAi) LocalAiDialog(localModelStore, localAiEngine, memoryRepository, skillImporter,
         onDismiss = { showLocalAi = false }, onLoaded = { name -> localModelName = name; localMode = true })
 
