@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import com.maxtos.zolt.data.ChatMessageEntity
 import com.maxtos.zolt.data.ZoltDatabase
+import com.maxtos.zolt.agents.AgentTeamEngine
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -80,6 +81,8 @@ private fun ChatScreen() {
     var apiKey by remember { mutableStateOf(store.readApiKey()) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var sending by remember { mutableStateOf(false) }
+    var teamMode by rememberSaveable { mutableStateOf(false) }
+    var agentStatus by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
@@ -100,7 +103,10 @@ private fun ChatScreen() {
                 )
                 }
             }
-            OutlinedButton(onClick = { showSettings = true }) { Text("Settings") }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedButton(onClick = { teamMode = !teamMode }) { Text(if (teamMode) "Team ON" else "Team") }
+                OutlinedButton(onClick = { showSettings = true }) { Text("Settings") }
+            }
         }
         HorizontalDivider(Modifier.padding(vertical = 12.dp))
 
@@ -117,7 +123,7 @@ private fun ChatScreen() {
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(16.dp))
-                Text("Local models and Agent Teams are next in the build roadmap.",
+                Text("Use Team mode to run a six-stage AI workflow.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -131,7 +137,7 @@ private fun ChatScreen() {
                 if (sending) item {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                        Text("  Zolt is thinking…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("  " + if (agentStatus.isNotBlank()) agentStatus else "Zolt is thinking…", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -170,13 +176,18 @@ private fun ChatScreen() {
                                 !endpoint.startsWith("http://localhost")) {
                                 throw IllegalStateException("Add your provider API key in Settings first.")
                             }
-                            val answer = AiApiClient.send(endpoint, model, apiKey, messages.toList())
+                            val answer = if (teamMode) {
+                                AgentTeamEngine.run(prompt, endpoint, model, apiKey) { status -> agentStatus = status }
+                            } else {
+                                AiApiClient.send(endpoint, model, apiKey, messages.toList())
+                            }
                             messages.add(ChatTurn("assistant", answer))
                             persistHistory(context, messages.toList())
                         } catch (e: Exception) {
                             error = e.message ?: "Unable to contact the AI provider."
                         } finally {
                             sending = false
+                            agentStatus = ""
                         }
                     }
                 },
