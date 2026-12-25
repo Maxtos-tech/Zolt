@@ -225,7 +225,7 @@ interface AgentTeamDao {
     @Query("UPDATE agent_runs SET status = 'interrupted', updatedAt = :now WHERE status IN ('planning', 'running', 'paused')")
     suspend fun markInterruptedRuns(now: Long = System.currentTimeMillis())
 
-    @Query("UPDATE agent_tasks SET status = 'interrupted', lastError = 'App process stopped before task completion.', updatedAt = :now WHERE status IN ('running', 'retrying')")
+    @Query("UPDATE agent_tasks SET status = 'interrupted', lastError = 'App process stopped before task completion.', updatedAt = :now WHERE status IN ('running', 'retrying', 'awaiting_approval')")
     suspend fun markInterruptedTasks(now: Long = System.currentTimeMillis())
 
     @Query("UPDATE agent_runs SET status = :status, updatedAt = :now WHERE runId = :runId")
