@@ -2,6 +2,7 @@ package com.maxtos.zolt.localai
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -10,7 +11,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.maxtos.zolt.memory.MemoryRepository
 import com.maxtos.zolt.skills.GitHubSkillImporter
@@ -105,7 +105,20 @@ fun LocalAiDialog(
                         status = "Loaded and ready for offline chat."
                         onLoaded(file.name)
                     } catch (e: Exception) {
-                        status = e.message ?: "Could not load local model."
+                        val causes = generateSequence(e as Throwable?) { it.cause }
+                            .take(5)
+                            .joinToString("\n") { cause ->
+                                "${cause.javaClass.simpleName}: ${cause.message ?: "(no message)"}"
+                            }
+                        status = buildString {
+                            append("Model load failed. Diagnostic details:\n")
+                            append(causes.ifBlank { e.javaClass.simpleName + ": " + (e.message ?: "No error message") })
+                            append("\n\nFile: ").append(file.name)
+                            append("\nSize: ").append(file.length()).append(" bytes")
+                            append("\nAndroid: ").append(Build.VERSION.SDK_INT)
+                            append("\nCPU ABI: ").append(Build.SUPPORTED_ABIS.firstOrNull() ?: "unknown")
+                            append("\n\nKeep this screen open and share a screenshot of these details.")
+                        }
                     } finally { busy = false }
                 }
             }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Working…" else "Load selected model") }
