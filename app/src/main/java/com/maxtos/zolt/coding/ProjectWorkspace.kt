@@ -62,6 +62,7 @@ class ProjectWorkspace(context: Context) {
             if (ext !in setOf("kt", "java", "kts", "gradle", "xml", "json", "md", "txt", "js", "ts", "tsx", "jsx", "py", "html", "css", "yml", "yaml", "toml", "properties", "sh")) continue
             if (entry.bytes > 48_000) continue
             val body = runCatching { read(project, entry.path) }.getOrNull() ?: continue
+            if (WorkspacePathPolicy.containsLikelySecret(body)) continue
             val section = "\n--- FILE: ${entry.path} ---\n${body}\n"
             if (out.length + section.length > maxCharacters) continue
             out.append(section)
@@ -112,6 +113,9 @@ class ProjectWorkspace(context: Context) {
             require(entry.bytes <= maxBytes) { "File exceeds 1 MB: ${entry.path}" }
             val content = read(project, entry.path)
             require(content.none { it.code == 0 }) { "Binary files are not supported: ${entry.path}" }
+            require(!WorkspacePathPolicy.containsLikelySecret(content)) {
+                "Possible secret detected in ${entry.path}. Remove credentials before export."
+            }
             result[entry.path] = content
         }
         return result
