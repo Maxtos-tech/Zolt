@@ -214,7 +214,6 @@ fun AgentTeamsDialog(
 
 @Composable
 private fun AgentProfileEditor(initial: AgentProfile, onDismiss: () -> Unit, onSave: (AgentProfile) -> Unit) {
-    var endpoint by remember(initial.agentName) { mutableStateOf(initial.endpoint) }
     var model by remember(initial.agentName) { mutableStateOf(initial.model) }
     var retries by remember(initial.agentName) { mutableFloatStateOf(initial.maxRetries.toFloat()) }
     val availableTools = listOf("zolt.calculator.calculate", "zolt.text.uppercase", "zolt.text.lowercase",
@@ -226,7 +225,7 @@ private fun AgentProfileEditor(initial: AgentProfile, onDismiss: () -> Unit, onS
         text = {
             Column(Modifier.fillMaxWidth().heightIn(max = 500.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(endpoint, { endpoint = it }, label = { Text("Provider endpoint") }, singleLine = true)
+                Text("Provider endpoint is shared from Settings. Agent-specific endpoints are disabled so an agent cannot redirect your API key to another server.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(model, { model = it }, label = { Text("Agent model") }, singleLine = true)
                 Text("Automatic retries: ${retries.toInt()}")
                 Slider(value = retries, onValueChange = { retries = it }, valueRange = 0f..4f, steps = 3)
@@ -244,10 +243,8 @@ private fun AgentProfileEditor(initial: AgentProfile, onDismiss: () -> Unit, onS
             }
         },
         confirmButton = {
-            Button(enabled = model.isNotBlank() && (endpoint.startsWith("https://") ||
-                endpoint.startsWith("http://127.0.0.1") || endpoint.startsWith("http://localhost") ||
-                endpoint.startsWith("http://10.0.2.2")),
-                onClick = { onSave(initial.copy(endpoint = endpoint.trim(), model = model.trim(),
+            Button(enabled = model.isNotBlank(),
+                onClick = { onSave(initial.copy(model = model.trim(),
                     enabledTools = selected.toSet(), maxRetries = retries.toInt())) }) { Text("Save agent") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
