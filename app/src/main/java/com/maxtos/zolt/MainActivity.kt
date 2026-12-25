@@ -186,6 +186,7 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
     var agentRunControl by remember { mutableStateOf<AgentRunControl?>(null) }
     val agentProgress = remember { mutableStateListOf<AgentTaskProgress>() }
     var localMode by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(localAiEngine) { if (!localAiEngine.isLoaded()) localMode = false }
     var localModelName by rememberSaveable { mutableStateOf<String?>(null) }
     var sending by remember { mutableStateOf(false) }
     var teamMode by rememberSaveable { mutableStateOf(false) }
