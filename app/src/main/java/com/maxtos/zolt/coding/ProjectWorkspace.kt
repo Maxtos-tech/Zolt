@@ -76,6 +76,38 @@ class ProjectWorkspace(context: Context) {
         return f.readText(Charsets.UTF_8)
     }
 
+    /** Creates a private local project from a repository import after validating every path. */
+    fun importProject(nameInput: String, importedFiles: Map<String, String>): WorkspaceProject {
+        require(importedFiles.isNotEmpty() && importedFiles.size <= 200) { "Import must contain 1–200 files." }
+        val project = createProject(nameInput)
+        try {
+            importedFiles.forEach { (path, content) ->
+                require(content.toByteArray(Charsets.UTF_8).size <= maxBytes) { "File exceeds 1 MB: $path" }
+                val target = resolve(project.name, path)
+                target.parentFile?.mkdirs()
+                check(target.createNewFile()) { "Could not import $path" }
+                target.writeText(content, Charsets.UTF_8)
+            }
+            return project
+        } catch (failure: Exception) {
+            projectDir(project.name).deleteRecursively()
+            if (activeProject() == project.name) setActiveProject(null)
+            throw failure
+        }
+    }
+
+    /** Returns a bounded snapshot of safe text files for an explicitly approved GitHub push. */
+    fun exportFiles(project: String): Map<String, String> {
+        val entries = files(project)
+        require(entries.isNotEmpty() && entries.size <= 200) { "Push requires 1–200 project files." }
+        val result = linkedMapOf<String, String>()
+        entries.forEach { entry ->
+            require(entry.bytes <= maxBytes) { "File exceeds 1 MB: ${entry.path}" }
+            result[entry.path] = read(project, entry.path)
+        }
+        return result
+    }
+
     fun createFile(project: String, path: String) {
         val f = resolve(project, path)
         require(!f.exists()) { "File already exists." }
