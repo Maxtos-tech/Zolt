@@ -103,7 +103,16 @@ private fun ZoltApp() {
             outline = Color(0xFFD7C9E0)
         )
     }
-    MaterialTheme(colorScheme = scheme) {
+    MaterialTheme(
+        colorScheme = scheme,
+        shapes = Shapes(
+            extraSmall = RoundedCornerShape(8.dp),
+            small = RoundedCornerShape(12.dp),
+            medium = RoundedCornerShape(18.dp),
+            large = RoundedCornerShape(22.dp),
+            extraLarge = RoundedCornerShape(28.dp)
+        )
+    ) {
         Surface(Modifier.fillMaxSize(), color = scheme.background) {
             ChatScreen()
         }
