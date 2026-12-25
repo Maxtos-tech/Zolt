@@ -212,25 +212,8 @@ class ProjectWorkspace(context: Context) {
         return d
     }
 
-    private fun resolve(project: String, raw: String): File {
-        val path = raw.trim().replace('\\', '/')
-        require(path.isNotBlank() && path.length <= 240 && !path.startsWith("/") && !path.contains(":")) { "Use a relative file path." }
-        require(path.split('/').none { it.isBlank() || it == "." || it == ".." }) { "Path traversal is blocked." }
-        require(safePath(path)) { "Sensitive or generated files are protected." }
-        val dir = projectDir(project)
-        val f = File(dir, path).canonicalFile
-        require(f.path.startsWith(dir.path + File.separator)) { "Path escapes workspace." }
-        return f
-    }
+    private fun resolve(project: String, raw: String): File =
+        WorkspacePathPolicy.resolveWithin(projectDir(project), raw, blocked)
 
-    private fun safePath(path: String): Boolean {
-        val parts = path.split('/')
-        return parts.none { part ->
-            val p = part.lowercase()
-            p in blocked || (p.startsWith(".") && p != ".gitignore") ||
-                p.contains("secret") || p.contains("credential") || p.contains("password") ||
-                p.contains("token") || p in setOf("id_rsa", "id_ed25519", "known_hosts") ||
-                listOf(".jks", ".keystore", ".p12", ".pfx", ".pem", ".key", ".asc", ".gpg").any { p.endsWith(it) }
-        }
-    }
+    private fun safePath(path: String): Boolean = WorkspacePathPolicy.isSafePath(path, blocked)
 }

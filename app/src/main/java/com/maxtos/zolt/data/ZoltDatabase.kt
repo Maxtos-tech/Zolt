@@ -3,6 +3,7 @@ package com.maxtos.zolt.data
 import android.content.Context
 import androidx.room.Dao
 import androidx.room.Database
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
@@ -18,7 +19,16 @@ data class ChatMessageEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val role: String,
     val content: String,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    @ColumnInfo(defaultValue = "'legacy'") val conversationId: String = "legacy"
+)
+
+@Entity(tableName = "chat_sessions")
+data class ChatSessionEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
 )
 
 @Entity(tableName = "memories")
@@ -116,14 +126,26 @@ data class AgentAuditEntity(
 
 @Dao
 interface ChatMessageDao {
-    @Query("SELECT * FROM chat_messages ORDER BY id ASC")
-    suspend fun getAll(): List<ChatMessageEntity>
+    @Query("SELECT * FROM chat_messages WHERE conversationId = :conversationId ORDER BY id ASC")
+    suspend fun getMessages(conversationId: String): List<ChatMessageEntity>
 
-    @Query("DELETE FROM chat_messages")
-    suspend fun clear()
+    @Query("SELECT * FROM chat_sessions ORDER BY updatedAt DESC")
+    suspend fun getSessions(): List<ChatSessionEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveSession(session: ChatSessionEntity)
 
     @Insert
-    suspend fun insertAll(messages: List<ChatMessageEntity>)
+    suspend fun insert(message: ChatMessageEntity)
+
+    @Query("UPDATE chat_sessions SET title = :title, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun updateSession(id: String, title: String, updatedAt: Long = System.currentTimeMillis())
+
+    @Query("DELETE FROM chat_messages WHERE conversationId = :conversationId")
+    suspend fun deleteMessages(conversationId: String)
+
+    @Query("DELETE FROM chat_sessions WHERE id = :conversationId")
+    suspend fun deleteSession(conversationId: String)
 }
 
 @Dao
@@ -233,9 +255,9 @@ interface AgentTeamDao {
 }
 
 @Database(
-    entities = [ChatMessageEntity::class, MemoryEntity::class, DocumentEntity::class, DocumentChunkEntity::class,
+    entities = [ChatMessageEntity::class, ChatSessionEntity::class, MemoryEntity::class, DocumentEntity::class, DocumentChunkEntity::class,
         AgentRunEntity::class, AgentTaskEntity::class, AgentMessageEntity::class, AgentApprovalEntity::class, AgentAuditEntity::class],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class ZoltDatabase : RoomDatabase() {
@@ -269,6 +291,15 @@ abstract class ZoltDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS chat_sessions (id TEXT NOT NULL PRIMARY KEY, title TEXT NOT NULL, createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL)")
+                db.execSQL("ALTER TABLE chat_messages ADD COLUMN conversationId TEXT NOT NULL DEFAULT 'legacy'")
+                db.execSQL("INSERT OR IGNORE INTO chat_sessions (id, title, createdAt, updatedAt) SELECT 'legacy', 'Previous chat', MIN(createdAt), MAX(createdAt) FROM chat_messages")
+                db.execSQL("INSERT OR IGNORE INTO chat_sessions (id, title, createdAt, updatedAt) VALUES ('legacy', 'Previous chat', 0, 0)")
+            }
+        }
+
         @Volatile private var INSTANCE: ZoltDatabase? = null
 
         fun getInstance(context: Context): ZoltDatabase =
@@ -277,7 +308,7 @@ abstract class ZoltDatabase : RoomDatabase() {
                     context.applicationContext,
                     ZoltDatabase::class.java,
                     "zolt.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build().also { INSTANCE = it }
             }
     }
 }

@@ -50,12 +50,40 @@ fun AgentTeamsDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Agent Teams workspace") },
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("Agent Teams", style = MaterialTheme.typography.headlineSmall)
+                Text("Live orchestration dashboard", style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
         text = {
-            Column(Modifier.fillMaxWidth().heightIn(max = 620.dp).verticalScroll(rememberScrollState()),
+            Column(Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Persistent task board • dependency scheduler • independent agent profiles",
+                Text("How to run a team: choose Agent Teams in the navigation menu, close this panel, then enter your task in the main chat and press Send. The next message will run through Researcher, Planner, Builder, Security and Tester.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (endpoint.isBlank() || model.isBlank()) {
+                    Text("Provider setup required: configure an online endpoint and model in Settings before starting a team run.",
+                        color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
+                    listOf(
+                        Triple("QUEUED", tasks.count { it.status == "queued" }.toString(), MaterialTheme.colorScheme.secondary),
+                        Triple("ACTIVE", tasks.count { it.status == "running" }.toString(), MaterialTheme.colorScheme.primary),
+                        Triple("DONE", tasks.count { it.status == "completed" }.toString(), MaterialTheme.colorScheme.tertiary)
+                    ).forEach { metric ->
+                        Card(Modifier.weight(1f), colors = CardDefaults.cardColors(
+                            containerColor = metric.third.copy(alpha = 0.10f)
+                        )) {
+                            Column(Modifier.fillMaxWidth().padding(9.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(metric.second, style = MaterialTheme.typography.titleLarge,
+                                    color = metric.third, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                                Text(metric.first, style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
                 if (isRunning) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = if (control?.isPaused() == true) onResume else onPause) {
@@ -82,7 +110,15 @@ fun AgentTeamsDialog(
                 }
                 HorizontalDivider()
                 Text("Saved runs", style = MaterialTheme.typography.titleSmall)
-                if (runs.isEmpty()) Text("No Agent Team runs yet.", style = MaterialTheme.typography.bodySmall)
+                if (runs.isEmpty()) {
+                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("No runs yet", style = MaterialTheme.typography.titleSmall)
+                            Text("Start a task with Agent Teams enabled in chat. Its plan, assignments and results will appear here.",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
                 runs.forEach { run ->
                     FilterChip(selected = selectedRunId == run.runId, onClick = { selectedRunId = run.runId },
                         label = { Text("${run.status.uppercase()} • ${run.task.take(44)}") })
