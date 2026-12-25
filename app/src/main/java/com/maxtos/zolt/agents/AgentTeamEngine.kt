@@ -273,7 +273,7 @@ object AgentTeamEngine {
             val assignment = item.optString("task").trim()
             if (workflow.any { it.name == name } && assignment.isNotBlank() && name !in accepted) accepted[name] = assignment.take(3000)
         }
-        require(accepted.isNotEmpty()) { "Manager returned no usable assignments." }
+        require(accepted.size == workflow.size) { "Manager delegation is incomplete: expected ${workflow.size} unique agent assignments, received ${accepted.size}." }
         return accepted
     }
 
