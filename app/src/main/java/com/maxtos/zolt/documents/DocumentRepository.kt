@@ -64,11 +64,14 @@ class DocumentRepository(private val context: Context, private val dao: Document
                 .filter { it.length >= 3 }.distinct().take(16)
             if (terms.isEmpty()) return@withContext ""
             val documents = dao.getDocuments().associateBy { it.id }
-            val ranked = dao.getRecentChunks(400).map { chunk ->
-                val lower = chunk.content.lowercase()
-                val score = terms.sumOf { term -> if (lower.contains(term)) 1 else 0 }
-                chunk to score
-            }.filter { it.second > 0 }.sortedByDescending { it.second }.take(5)
+            val matches = linkedMapOf<Long, Pair<DocumentChunkEntity, Int>>()
+            terms.forEach { term ->
+                dao.searchChunks(term, 40).forEach { chunk ->
+                    val previous = matches[chunk.id]
+                    matches[chunk.id] = chunk to ((previous?.second ?: 0) + 1)
+                }
+            }
+            val ranked = matches.values.sortedByDescending { it.second }.take(5)
             val builder = StringBuilder()
             ranked.forEach { (chunk, _) ->
                 val doc = documents[chunk.documentId] ?: return@forEach
