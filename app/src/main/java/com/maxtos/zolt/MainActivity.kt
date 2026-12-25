@@ -3,47 +3,62 @@ package com.maxtos.zolt
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent {
-            ZoltApp()
-        }
+        setContent { ZoltApp() }
     }
 }
 
 @Composable
 private fun ZoltApp() {
-    val colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()
-
-    MaterialTheme(colorScheme = colorScheme) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.background
-        ) {
+    val dark = isSystemInDarkTheme()
+    MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             ChatScreen()
         }
     }
@@ -51,48 +66,201 @@ private fun ZoltApp() {
 
 @Composable
 private fun ChatScreen() {
-    var message by rememberSaveable { mutableStateOf("") }
+    val context = LocalContext.current
+    val store = remember { SecureStore(context) }
+    val scope = rememberCoroutineScope()
+    val messages = remember { mutableStateListOf<ChatTurn>().apply { addAll(loadHistory(context)) } }
+    var draft by rememberSaveable { mutableStateOf("") }
+    var endpoint by remember { mutableStateOf(store.endpoint()) }
+    var model by remember { mutableStateOf(store.model()) }
+    var apiKey by remember { mutableStateOf(store.readApiKey()) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
+    var sending by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(20.dp),
-        verticalArrangement = Arrangement.SpaceBetween
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(
-                text = "Zolt",
-                style = MaterialTheme.typography.headlineLarge
-            )
-            Text(
-                text = "Your hybrid AI workspace",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant
-            ) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column {
+                Text("Zolt", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                 Text(
-                    text = "Hello! Zolt is being built. Local models, online providers, and agent teams will be added in the next stages.",
-                    modifier = Modifier.padding(16.dp),
-                    style = MaterialTheme.typography.bodyLarge
+                    if (apiKey.isBlank()) "Hybrid AI workspace • API key not set"
+                    else "Hybrid AI workspace • $model",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+            OutlinedButton(onClick = { showSettings = true }) { Text("Settings") }
+        }
+        HorizontalDivider(Modifier.padding(vertical = 12.dp))
+
+        if (messages.isEmpty()) {
+            Column(
+                Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text("Your AI workspace", style = MaterialTheme.typography.headlineSmall)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Connect an OpenAI-compatible model in Settings, then send your first message.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(16.dp))
+                Text("Local models and Agent Teams are next in the build roadmap.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        } else {
+            LazyColumn(
+                Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                reverseLayout = false
+            ) {
+                items(messages) { turn -> MessageBubble(turn) }
+                if (sending) item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        Text("  Zolt is thinking…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
             }
         }
 
+        error?.let {
+            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            TextButton(onClick = { error = null }) { Text("Dismiss") }
+        }
+
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
+            Modifier.fillMaxWidth().padding(top = 10.dp),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            TextField(
-                value = message,
-                onValueChange = { message = it },
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it },
                 modifier = Modifier.weight(1f),
                 placeholder = { Text("Message Zolt…") },
                 shape = RoundedCornerShape(24.dp),
-                singleLine = true
+                maxLines = 5
             )
+            Button(
+                enabled = draft.isNotBlank() && !sending,
+                onClick = {
+                    val prompt = draft.trim()
+                    draft = ""
+                    messages.add(ChatTurn("user", prompt))
+                    saveHistory(context, messages)
+                    sending = true
+                    error = null
+                    scope.launch {
+                        try {
+                            if (apiKey.isBlank() && !endpoint.startsWith("http://127.0.0.1") &&
+                                !endpoint.startsWith("http://localhost")) {
+                                throw IllegalStateException("Add your provider API key in Settings first.")
+                            }
+                            val answer = AiApiClient.send(endpoint, model, apiKey, messages.toList())
+                            messages.add(ChatTurn("assistant", answer))
+                            saveHistory(context, messages)
+                        } catch (e: Exception) {
+                            error = e.message ?: "Unable to contact the AI provider."
+                        } finally {
+                            sending = false
+                        }
+                    }
+                },
+                modifier = Modifier.padding(bottom = 4.dp)
+            ) { Text("Send") }
         }
     }
+
+    if (showSettings) {
+        SettingsDialog(
+            initialEndpoint = endpoint,
+            initialModel = model,
+            initialKey = apiKey,
+            onDismiss = { showSettings = false },
+            onSave = { newEndpoint, newModel, newKey ->
+                endpoint = newEndpoint.trim()
+                model = newModel.trim()
+                apiKey = newKey
+                store.saveConfig(endpoint, model)
+                store.saveApiKey(apiKey)
+                showSettings = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun MessageBubble(turn: ChatTurn) {
+    val user = turn.role == "user"
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (user) Arrangement.End else Arrangement.Start) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(0.88f),
+            shape = RoundedCornerShape(18.dp),
+            color = if (user) MaterialTheme.colorScheme.primaryContainer
+            else MaterialTheme.colorScheme.surfaceVariant
+        ) {
+            Column(Modifier.padding(14.dp)) {
+                Text(if (user) "You" else "Zolt", style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(4.dp))
+                Text(turn.content, style = MaterialTheme.typography.bodyLarge)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsDialog(
+    initialEndpoint: String,
+    initialModel: String,
+    initialKey: String,
+    onDismiss: () -> Unit,
+    onSave: (String, String, String) -> Unit
+) {
+    var endpoint by remember { mutableStateOf(initialEndpoint) }
+    var model by remember { mutableStateOf(initialModel) }
+    var key by remember { mutableStateOf(initialKey) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("AI provider") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Use an OpenAI-compatible chat-completions endpoint. Your API key is encrypted with Android Keystore on this device.")
+                OutlinedTextField(endpoint, { endpoint = it }, label = { Text("Chat completions URL") }, singleLine = true)
+                OutlinedTextField(model, { model = it }, label = { Text("Model name") }, singleLine = true)
+                OutlinedTextField(key, { key = it }, label = { Text("API key") }, singleLine = true)
+                Text("Examples: OpenAI, compatible hosted APIs, or a local server reachable from this phone.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        confirmButton = { Button(onClick = { onSave(endpoint, model, key) }) { Text("Save") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+private fun loadHistory(context: android.content.Context): List<ChatTurn> {
+    val raw = context.getSharedPreferences("zolt_chat", 0).getString("history", null) ?: return emptyList()
+    return runCatching {
+        val array = JSONArray(raw)
+        (0 until array.length()).map { index ->
+            val item = array.getJSONObject(index)
+            ChatTurn(item.getString("role"), item.getString("content"))
+        }
+    }.getOrDefault(emptyList())
+}
+
+private fun saveHistory(context: android.content.Context, history: List<ChatTurn>) {
+    val array = JSONArray()
+    history.takeLast(100).forEach { turn ->
+        array.put(JSONObject().put("role", turn.role).put("content", turn.content))
+    }
+    context.getSharedPreferences("zolt_chat", 0).edit().putString("history", array.toString()).apply()
 }
