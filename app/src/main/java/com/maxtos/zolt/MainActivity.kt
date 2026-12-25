@@ -312,7 +312,7 @@ private fun ChatScreen(themeMode: String, onThemeModeChange: (String) -> Unit) {
                     ) { Text("+ New chat") }
                     OutlinedButton(
                         modifier = Modifier.weight(1f),
-                        enabled = !sending,
+                        enabled = chatReady && !sending,
                         onClick = {
                             scope.launch { chatSessions = database.chatMessageDao().getSessions(); showChatHistory = true }
                         }
