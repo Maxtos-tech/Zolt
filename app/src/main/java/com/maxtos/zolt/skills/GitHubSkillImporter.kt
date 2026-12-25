@@ -104,10 +104,10 @@ class GitHubSkillImporter(context: Context) {
             metadata.second, fileName, support.keys.toList())
     }
 
-    fun isEnabled(fileName: String) = preferences.getBoolean("enabled.$fileName", false)
+    fun isEnabled(fileName: String) = isReviewed(fileName) && preferences.getBoolean("enabled.$fileName", false)
     fun isReviewed(fileName: String) = preferences.getBoolean("reviewed.$fileName", false)
     fun setReviewed(fileName: String) {
-        require(isSafeSkillFileName(fileName)); preferences.edit().putBoolean("reviewed.$fileName", true).apply()
+        require(isSafeSkillFileName(fileName)); preferences.edit().putBoolean("reviewed.$fileName", true).putBoolean("enabled.$fileName", false).apply()
     }
     fun setEnabled(fileName: String, enabled: Boolean) {
         require(isSafeSkillFileName(fileName))
